@@ -157,3 +157,63 @@ export function generateReceiptPDF({ school, branding, payment, student, invoice
 
   doc.save(`${payment.receipt_number}_Receipt.pdf`);
 }
+
+export function generatePayslipPDF({ school, branding, salary, staffProfile }) {
+  const doc = new jsPDF();
+  const primary = branding?.primary_color || '#1e3a8a';
+
+  doc.setFillColor(primary);
+  doc.rect(0, 0, 210, 32, 'F');
+  doc.setTextColor('#ffffff');
+  doc.setFontSize(15);
+  doc.text((school?.school_name || 'SECONDARY SCHOOL').toUpperCase(), 105, 13, { align: 'center' });
+  doc.setFontSize(9);
+  doc.text(`${school?.address || ''} | ${school?.phone || ''}`, 105, 20, { align: 'center' });
+  doc.setFontSize(10);
+  doc.text('OFFICIAL STAFF SALARY PAYSLIP', 105, 27, { align: 'center' });
+
+  doc.setTextColor('#0f172a');
+  doc.setFontSize(10);
+  doc.text(`Payslip Ref: ${salary.reference_number}`, 14, 42);
+  doc.text(`Pay Period: ${salary.pay_month}`, 14, 49);
+  doc.text(`Payment Method: ${String(salary.payment_method || '').replace('_', ' ').toUpperCase()}`, 14, 56);
+  doc.text(`Bank / Teller Ref: ${salary.payment_reference || 'N/A'}`, 14, 63);
+
+  doc.text(`Staff Name: ${staffProfile?.full_name || salary.profiles?.full_name || '—'}`, 115, 42);
+  doc.text(`Staff ID: ${staffProfile?.staff_id || salary.profiles?.staff_id || '—'}`, 115, 49);
+  doc.text(`Designation: ${staffProfile?.designation || salary.profiles?.designation || 'Staff'}`, 115, 56);
+  doc.text(`Status: ${salary.status === 'accepted' ? 'ACCEPTED & CONFIRMED' : 'AWAITING STAFF ACCEPTANCE'}`, 115, 63);
+
+  doc.autoTable({
+    startY: 73,
+    head: [['Earnings & Deductions Description', 'Amount (NGN)']],
+    body: [
+      ['Basic Monthly Salary', formatNaira(salary.basic_salary)],
+      ['Allowances & Bonuses', `+ ${formatNaira(salary.allowances)}`],
+      ['Deductions (Tax / Pension / Other)', `- ${formatNaira(salary.deductions)}`],
+      ['NET SALARY PAYABLE', formatNaira(salary.net_amount)],
+    ],
+    theme: 'grid',
+    headStyles: { fillColor: primary },
+  });
+
+  const finalY = doc.lastAutoTable.finalY + 14;
+  doc.setFontSize(9.5);
+  doc.text(`Disbursed Date: ${formatDate(salary.initiated_at)}`, 14, finalY);
+  doc.text(
+    `Staff Confirmation: ${salary.accepted_at ? `Accepted on ${formatDate(salary.accepted_at)}` : 'Pending Staff Acceptance'}`,
+    14,
+    finalY + 7
+  );
+  if (salary.notes) {
+    doc.text(`Notes: ${salary.notes}`, 14, finalY + 14);
+  }
+
+  doc.text('Bursary / Finance Officer', 14, finalY + 30);
+  doc.line(14, finalY + 26, 75, finalY + 26);
+
+  doc.text('Staff Signature / Electronic Acceptance', 125, finalY + 30);
+  doc.line(125, finalY + 26, 195, finalY + 26);
+
+  doc.save(`${salary.reference_number}_Payslip.pdf`);
+}

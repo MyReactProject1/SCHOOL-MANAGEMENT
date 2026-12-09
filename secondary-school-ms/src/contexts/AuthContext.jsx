@@ -103,7 +103,16 @@ export function AuthProvider({ children }) {
     if (data?.user?.id) {
       const prof = await loadUserContext(data.user.id);
       if (!prof) {
+        await supabase.auth.signOut();
         throw new Error('User profile not found in database. Please contact the Principal.');
+      }
+      if (!prof.is_active) {
+        await supabase.auth.signOut();
+        throw new Error(
+          prof.suspension_reason
+            ? `Account Suspended/Deactivated: ${prof.suspension_reason}`
+            : 'Your staff account has been suspended/deactivated. Please contact the Principal.'
+        );
       }
     }
     return data;

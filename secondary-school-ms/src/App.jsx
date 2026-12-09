@@ -11,6 +11,7 @@ import PrincipalDashboard from './pages/principal/PrincipalDashboard';
 import StaffManagement from './pages/principal/StaffManagement';
 import TeacherAssignments from './pages/principal/TeacherAssignments';
 import StudentCourseAssignment from './pages/principal/StudentCourseAssignment';
+import PrincipalRemarks from './pages/principal/PrincipalRemarks';
 import SchoolConfigCenter from './pages/principal/SchoolConfigCenter';
 import AcademicConfig from './pages/principal/AcademicConfig';
 import GradingAndAssessment from './pages/principal/GradingAndAssessment';
@@ -33,6 +34,7 @@ import FinanceDashboard from './pages/finance-admin/FinanceDashboard';
 import FeeConfiguration from './pages/finance-admin/FeeConfiguration';
 import InvoiceManager from './pages/finance-admin/InvoiceManager';
 import PaymentCollection from './pages/finance-admin/PaymentCollection';
+import StaffPayroll from './pages/finance-admin/StaffPayroll';
 import FinancialReports from './pages/finance-admin/FinancialReports';
 
 import StudentDashboard from './pages/student/StudentDashboard';
@@ -40,6 +42,8 @@ import StudentResults from './pages/student/StudentResults';
 import StudentAttendance from './pages/student/StudentAttendance';
 import StudentFees from './pages/student/StudentFees';
 import StudentAnnouncements from './pages/student/StudentAnnouncements';
+
+import MyPayslips from './pages/common/MyPayslips';
 
 export default function App() {
   return (
@@ -60,6 +64,7 @@ export default function App() {
         <Route path="staff" element={<StaffManagement />} />
         <Route path="teacher-assignments" element={<TeacherAssignments />} />
         <Route path="student-courses" element={<StudentCourseAssignment />} />
+        <Route path="remarks" element={<PrincipalRemarks />} />
         <Route path="school-config" element={<SchoolConfigCenter />} />
         <Route path="academic-config" element={<AcademicConfig />} />
         <Route path="grading" element={<GradingAndAssessment />} />
@@ -109,7 +114,19 @@ export default function App() {
         <Route path="fees" element={<FeeConfiguration />} />
         <Route path="invoices" element={<InvoiceManager />} />
         <Route path="payments" element={<PaymentCollection />} />
+        <Route path="salaries" element={<StaffPayroll />} />
         <Route path="reports" element={<FinancialReports />} />
+      </Route>
+
+      <Route
+        path="/my-payslips"
+        element={
+          <ProtectedRoute allowedRoles={['principal', 'teacher', 'student_admin', 'finance_admin']}>
+            <DashboardLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<MyPayslips />} />
       </Route>
 
       <Route

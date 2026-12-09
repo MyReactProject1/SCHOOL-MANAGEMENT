@@ -4,16 +4,30 @@ import { useAuth } from '../../contexts/AuthContext';
 import LoadingSpinner from '../common/LoadingSpinner';
 
 export default function ProtectedRoute({ children, allowedRoles = [] }) {
-  const { session, profile, roles, mustChangePassword, loading } = useAuth();
+  const { session, profile, roles, mustChangePassword, loading, signOut } = useAuth();
 
   if (loading) return <LoadingSpinner fullScreen />;
   if (!session) return <Navigate to="/login" replace />;
   if (profile && !profile.is_active) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <div className="bg-white p-8 rounded-xl shadow border text-center max-w-md">
-          <h2 className="text-xl font-bold text-red-600 mb-2">Account Suspended</h2>
-          <p className="text-slate-600">Please contact the school administration for assistance.</p>
+      <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6">
+        <div className="bg-white p-8 rounded-2xl shadow-lg border border-red-200 text-center max-w-md space-y-4">
+          <h2 className="text-xl font-bold text-red-600">Account Suspended / Deactivated</h2>
+          <p className="text-sm text-slate-600">
+            Your portal access has been deactivated by the school administration. Your historical profile remains archived for administrative review.
+          </p>
+          {profile.suspension_reason && (
+            <p className="text-xs bg-red-50 text-red-700 p-2.5 rounded-lg border border-red-100">
+              Reason: {profile.suspension_reason}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => signOut()}
+            className="px-5 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg"
+          >
+            Return to Login
+          </button>
         </div>
       </div>
     );

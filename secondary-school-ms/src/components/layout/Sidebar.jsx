@@ -19,6 +19,8 @@ import {
   ClipboardList,
   UserCheck,
   BookMarked,
+  MessageSquarePlus,
+  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSchool } from '../../contexts/SchoolContext';
@@ -29,17 +31,20 @@ const MENU_BY_ROLE = {
     { label: 'Staff Management', to: '/principal/staff', icon: Users },
     { label: 'Teacher & Form Master', to: '/principal/teacher-assignments', icon: UserCheck },
     { label: 'Student Courses', to: '/principal/student-courses', icon: BookMarked },
+    { label: "Principal's Remarks", to: '/principal/remarks', icon: MessageSquarePlus },
     { label: 'Academic Setup', to: '/principal/academic-config', icon: BookOpen },
     { label: 'Grading & CA', to: '/principal/grading', icon: Award },
     { label: 'School Config', to: '/principal/school-config', icon: Settings },
     { label: 'Audit Logs', to: '/principal/audit-logs', icon: ShieldAlert },
     { label: 'Students Directory', to: '/student-admin/students', icon: GraduationCap },
+    { label: 'Staff Payroll', to: '/finance/salaries', icon: Wallet },
     { label: 'Finance Overview', to: '/finance', icon: BarChart3 },
   ],
   teacher: [
     { label: 'My Profile & Classes', to: '/teacher', icon: LayoutDashboard },
     { label: 'Subject Gradebook', to: '/teacher/gradebook', icon: FileSpreadsheet },
     { label: 'Form Master Class', to: '/teacher/form-class', icon: ClipboardList },
+    { label: 'My Salary & Payslips', to: '/my-payslips', icon: Wallet },
   ],
   student_admin: [
     { label: 'Dashboard', to: '/student-admin', icon: LayoutDashboard },
@@ -49,13 +54,16 @@ const MENU_BY_ROLE = {
     { label: 'Attendance', to: '/student-admin/attendance', icon: CalendarCheck },
     { label: 'Results Manager', to: '/student-admin/results', icon: FileSpreadsheet },
     { label: 'Report Cards', to: '/student-admin/report-cards', icon: FileText },
+    { label: 'My Salary & Payslips', to: '/my-payslips', icon: Wallet },
   ],
   finance_admin: [
     { label: 'Dashboard', to: '/finance', icon: LayoutDashboard },
     { label: 'Fee Structure', to: '/finance/fees', icon: Settings },
     { label: 'Invoices', to: '/finance/invoices', icon: FileText },
     { label: 'Payment Collection', to: '/finance/payments', icon: CreditCard },
+    { label: 'Staff Payroll', to: '/finance/salaries', icon: Wallet },
     { label: 'Financial Reports', to: '/finance/reports', icon: BarChart3 },
+    { label: 'My Salary & Payslips', to: '/my-payslips', icon: Receipt },
   ],
   student: [
     { label: 'Dashboard', to: '/student', icon: LayoutDashboard },
@@ -70,7 +78,6 @@ export default function Sidebar({ isOpen, onClose }) {
   const { role, roles } = useAuth();
   const { settings, branding } = useSchool();
 
-  // Combine primary role menu with any secondary role menus cleanly without duplicate links
   const items = React.useMemo(() => {
     const primaryList = MENU_BY_ROLE[role] || [];
     const seen = new Set(primaryList.map((i) => i.to));
