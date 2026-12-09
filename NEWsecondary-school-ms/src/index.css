@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-primary: #1e3a8a;
+  --color-secondary: #0f172a;
+  --color-accent: #d97706;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
