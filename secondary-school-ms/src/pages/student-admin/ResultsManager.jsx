@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { useAcademicContext } from '../../hooks/useAcademicContext';
 import { useAuditLog } from '../../hooks/useAuditLog';
+import { getStudentFullName, sortStudentsAlphabetically } from '../../utils/formatters';
+import Modal from '../../components/common/Modal';
 
 export default function ResultsManager() {
   const { activeSession, activeTerm } = useAcademicContext();
@@ -15,6 +18,7 @@ export default function ResultsManager() {
   const [selectedSubject, setSelectedSubject] = useState('');
   const [students, setStudents] = useState([]);
   const [scores, setScores] = useState({});
+  const [confirmState, setConfirmState] = useState({ isOpen: false, publish: false });
 
   useEffect(() => {
     if (!supabase) return;
@@ -53,9 +57,31 @@ export default function ResultsManager() {
       .select('*')
       .eq('current_class_id', selectedClass)
       .eq('status', 'active')
-      .order('last_name')
-      .then(({ data }) => setStudents(data || []));
+      .order('first_name', { ascending: true })
+      .order('last_name', { ascending: true })
+      .then(({ data }) => setStudents(sortStudentsAlphabetically(data || [])));
   }, [selectedClass]);
+
+  useEffect(() => {
+    if (!supabase || !selectedClass || !selectedSubject || !activeSession?.id || !activeTerm?.id) {
+      setScores({});
+      return;
+    }
+    supabase
+      .from('results')
+      .select('student_id, ca_scores')
+      .eq('class_id', selectedClass)
+      .eq('subject_id', selectedSubject)
+      .eq('session_id', activeSession.id)
+      .eq('term_id', activeTerm.id)
+      .then(({ data }) => {
+        const map = {};
+        for (const r of data || []) {
+          map[r.student_id] = { ...(r.ca_scores || {}) };
+        }
+        setScores(map);
+      });
+  }, [selectedClass, selectedSubject, activeSession, activeTerm]);
 
   const computeGrade = (total) => {
     const match = scales.find((g) => total >= Number(g.min_score) && total <= Number(g.max_score));
@@ -72,11 +98,18 @@ export default function ResultsManager() {
       ? (students.reduce((sum, st) => sum + getStudentTotal(st.id), 0) / students.length).toFixed(2)
       : '0.00';
 
-  const handleSave = async (publish = false) => {
+  const requestConfirmSave = (publish = false) => {
     if (!activeSession || !activeTerm || !selectedSubject || !supabase) {
       alert('Ensure an active session, term, class, and subject are selected.');
       return;
     }
+    setConfirmState({ isOpen: true, publish });
+  };
+
+  const handleSave = async () => {
+    const publish = confirmState.publish;
+    setConfirmState({ isOpen: false, publish: false });
+    if (!activeSession || !activeTerm || !selectedSubject || !supabase) return;
 
     const examComp = components.find((c) => c.name.toLowerCase().includes('exam'));
     const rows = students.map((st) => {
@@ -99,6 +132,8 @@ export default function ResultsManager() {
         grade,
         remark,
         is_published: publish,
+        is_locked: true,
+        edit_unlocked: false,
       };
     });
 
@@ -115,7 +150,7 @@ export default function ResultsManager() {
       class_id: selectedClass,
       count: rows.length,
     });
-    alert(publish ? 'Results saved and published!' : 'Draft scores saved.');
+    alert(publish ? 'Results saved and published!' : 'Scores saved.');
   };
 
   return (
@@ -154,14 +189,14 @@ export default function ResultsManager() {
         {students.length > 0 && selectedSubject && (
           <div className="space-y-4 pt-4 border-t overflow-x-auto">
             <div className="flex items-center justify-between text-xs text-slate-600 bg-slate-50 px-4 py-2 rounded-lg">
-              <span>Students in Class: <strong>{students.length}</strong></span>
+              <span>Students in Class (A–Z): <strong>{students.length}</strong></span>
               <span>Class Subject Average: <strong>{classAverage}%</strong></span>
             </div>
 
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b text-left text-slate-500">
-                  <th className="py-2">Student</th>
+                  <th className="py-2">Student (A–Z)</th>
                   {components.map((comp) => (
                     <th key={comp.id} className="py-2">
                       {comp.name} ({comp.max_score})
@@ -179,7 +214,7 @@ export default function ResultsManager() {
                   return (
                     <tr key={st.id}>
                       <td className="py-2 font-medium">
-                        {st.first_name} {st.last_name}
+                        {getStudentFullName(st)}
                         <span className="block text-xs text-slate-400">{st.admission_number}</span>
                       </td>
                       {components.map((comp) => (
@@ -212,13 +247,15 @@ export default function ResultsManager() {
 
             <div className="flex gap-3">
               <button
-                onClick={() => handleSave(false)}
+                type="button"
+                onClick={() => requestConfirmSave(false)}
                 className="px-4 py-2 bg-slate-800 text-white text-sm rounded-lg"
               >
-                Save Draft
+                Save Scores
               </button>
               <button
-                onClick={() => handleSave(true)}
+                type="button"
+                onClick={() => requestConfirmSave(true)}
                 className="px-4 py-2 bg-primary text-white text-sm rounded-lg"
               >
                 Save & Publish
@@ -227,6 +264,37 @@ export default function ResultsManager() {
           </div>
         )}
       </div>
+
+      <Modal
+        isOpen={confirmState.isOpen}
+        onClose={() => setConfirmState({ isOpen: false, publish: false })}
+        title="Are You Sure You Want to Submit These Scores?"
+      >
+        <div className="space-y-4">
+          <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <p>
+              Please double-check all entered scores for <strong>{students.length}</strong> student(s) before confirming submission.
+            </p>
+          </div>
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setConfirmState({ isOpen: false, publish: false })}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 rounded-lg"
+            >
+              No, Go Back & Review
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              className="px-4 py-2 text-sm font-semibold text-white bg-primary rounded-lg"
+            >
+              Yes, I'm Sure — Submit Scores
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { useAcademicContext } from '../../hooks/useAcademicContext';
+import { sortStudentsAlphabetically, getStudentFullName } from '../../utils/formatters';
 
 export default function AttendanceManager() {
   const { activeSession, activeTerm } = useAcademicContext();
@@ -16,8 +17,8 @@ export default function AttendanceManager() {
 
   useEffect(() => {
     if (!selectedClass) return;
-    supabase.from('students').select('*').eq('current_class_id', selectedClass).then(({ data }) => {
-      setStudents(data || []);
+    supabase.from('students').select('*').eq('current_class_id', selectedClass).order('first_name').then(({ data }) => {
+      setStudents(sortStudentsAlphabetically(data || []));
       const initial = {};
       (data || []).forEach((s) => { initial[s.id] = 'present'; });
       setRecords(initial);
@@ -61,7 +62,7 @@ export default function AttendanceManager() {
           <div className="space-y-3 pt-4 border-t">
             {students.map((s) => (
               <div key={s.id} className="flex items-center justify-between text-sm">
-                <span>{s.first_name} {s.last_name} ({s.admission_number})</span>
+                <span>{getStudentFullName(s)} ({s.admission_number})</span>
                 <select
                   value={records[s.id] || 'present'}
                   onChange={(e) => setRecords({ ...records, [s.id]: e.target.value })}

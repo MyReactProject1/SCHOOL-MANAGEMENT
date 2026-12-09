@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient';
 import { useAcademicContext } from '../../hooks/useAcademicContext';
 import { useSchool } from '../../contexts/SchoolContext';
 import { generateReportCardPDF } from '../../lib/pdfGenerator';
+import { sortStudentsAlphabetically, getStudentFullName } from '../../utils/formatters';
 import ReportCardPreview from '../../components/documents/ReportCardPreview';
 
 export default function ReportCardCenter() {
@@ -16,7 +17,7 @@ export default function ReportCardCenter() {
 
   useEffect(() => {
     if (!supabase) return;
-    supabase.from('students').select('*, classes(name)').order('first_name').then(({ data }) => setStudents(data || []));
+    supabase.from('students').select('*, classes(name)').order('first_name').then(({ data }) => setStudents(sortStudentsAlphabetically(data || [])));
   }, []);
 
   useEffect(() => {
@@ -109,7 +110,7 @@ export default function ReportCardCenter() {
           <option value="">Select Student</option>
           {students.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.admission_number} — {s.first_name} {s.last_name}
+              {getStudentFullName(s)} ({s.admission_number})
             </option>
           ))}
         </select>

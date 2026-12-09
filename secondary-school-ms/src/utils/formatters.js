@@ -17,3 +17,20 @@ export function formatDate(dateInput) {
     year: 'numeric',
   }).format(date);
 }
+
+export function getStudentFullName(student) {
+  if (!student) return '';
+  return [student.first_name, student.middle_name, student.last_name]
+    .filter(Boolean)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function sortStudentsAlphabetically(students = []) {
+  return [...students].sort((a, b) => {
+    const nameA = getStudentFullName(a);
+    const nameB = getStudentFullName(b);
+    return nameA.localeCompare(nameB, undefined, { sensitivity: 'base' });
+  });
+}

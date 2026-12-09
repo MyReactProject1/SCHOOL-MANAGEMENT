@@ -7,6 +7,7 @@ import { useAcademicContext } from '../../hooks/useAcademicContext';
 import { useSchool } from '../../contexts/SchoolContext';
 import { useAuditLog } from '../../hooks/useAuditLog';
 import { generateReportCardPDF } from '../../lib/pdfGenerator';
+import { sortStudentsAlphabetically } from '../../utils/formatters';
 import Modal from '../../components/common/Modal';
 import ReportCardPreview from '../../components/documents/ReportCardPreview';
 
@@ -76,7 +77,7 @@ export default function FormMasterClassView() {
           .eq('term_id', activeTerm.id),
       ]);
 
-      const activeSt = stList || [];
+      const activeSt = sortStudentsAlphabetically(stList || []);
       setStudents(activeSt);
 
       // Collect unique subjects present in results or assigned to students in this class

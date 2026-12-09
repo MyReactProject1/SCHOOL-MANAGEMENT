@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -21,13 +21,17 @@ import {
   BookMarked,
   MessageSquarePlus,
   Wallet,
+  Unlock,
 } from 'lucide-react';
+import { supabase } from '../../lib/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSchool } from '../../contexts/SchoolContext';
 
 const MENU_BY_ROLE = {
   principal: [
     { label: 'Dashboard', to: '/principal', icon: LayoutDashboard },
+    { label: 'Students Directory', to: '/student-admin/students', icon: GraduationCap },
+    { label: 'Score Edit Approvals', to: '/principal/score-approvals', icon: Unlock, badgeKey: 'pendingScoreEdits' },
     { label: 'Staff Management', to: '/principal/staff', icon: Users },
     { label: 'Teacher & Form Master', to: '/principal/teacher-assignments', icon: UserCheck },
     { label: 'Student Courses', to: '/principal/student-courses', icon: BookMarked },
@@ -36,7 +40,6 @@ const MENU_BY_ROLE = {
     { label: 'Grading & CA', to: '/principal/grading', icon: Award },
     { label: 'School Config', to: '/principal/school-config', icon: Settings },
     { label: 'Audit Logs', to: '/principal/audit-logs', icon: ShieldAlert },
-    { label: 'Students Directory', to: '/student-admin/students', icon: GraduationCap },
     { label: 'Staff Payroll', to: '/finance/salaries', icon: Wallet },
     { label: 'Finance Overview', to: '/finance', icon: BarChart3 },
   ],
@@ -77,6 +80,18 @@ const MENU_BY_ROLE = {
 export default function Sidebar({ isOpen, onClose }) {
   const { role, roles } = useAuth();
   const { settings, branding } = useSchool();
+  const [badges, setBadges] = useState({ pendingScoreEdits: 0 });
+
+  useEffect(() => {
+    if (!supabase || !roles.includes('principal')) return;
+    supabase
+      .from('score_edit_requests')
+      .select('*', { count: 'exact', head: true })
+      .eq('status', 'pending')
+      .then(({ count }) => {
+        setBadges({ pendingScoreEdits: count || 0 });
+      });
+  }, [roles]);
 
   const items = React.useMemo(() => {
     const primaryList = MENU_BY_ROLE[role] || [];
@@ -118,6 +133,7 @@ export default function Sidebar({ isOpen, onClose }) {
       <nav className="p-4 space-y-1 overflow-y-auto max-h-[calc(100vh-4rem)]">
         {items.map((item) => {
           const Icon = item.icon;
+          const badgeCount = item.badgeKey ? badges[item.badgeKey] : 0;
           return (
             <NavLink
               key={item.to}
@@ -125,13 +141,20 @@ export default function Sidebar({ isOpen, onClose }) {
               end
               onClick={onClose}
               className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                `flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                   isActive ? 'bg-primary text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`
               }
             >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span className="truncate">{item.label}</span>
+              <span className="flex items-center gap-3 truncate">
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </span>
+              {badgeCount > 0 && (
+                <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-500 text-slate-950 shrink-0">
+                  {badgeCount}
+                </span>
+              )}
             </NavLink>
           );
         })}

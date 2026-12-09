@@ -12,6 +12,7 @@ import StaffManagement from './pages/principal/StaffManagement';
 import TeacherAssignments from './pages/principal/TeacherAssignments';
 import StudentCourseAssignment from './pages/principal/StudentCourseAssignment';
 import PrincipalRemarks from './pages/principal/PrincipalRemarks';
+import ScoreEditApprovals from './pages/principal/ScoreEditApprovals';
 import SchoolConfigCenter from './pages/principal/SchoolConfigCenter';
 import AcademicConfig from './pages/principal/AcademicConfig';
 import GradingAndAssessment from './pages/principal/GradingAndAssessment';
@@ -64,6 +65,7 @@ export default function App() {
         <Route path="staff" element={<StaffManagement />} />
         <Route path="teacher-assignments" element={<TeacherAssignments />} />
         <Route path="student-courses" element={<StudentCourseAssignment />} />
+        <Route path="score-approvals" element={<ScoreEditApprovals />} />
         <Route path="remarks" element={<PrincipalRemarks />} />
         <Route path="school-config" element={<SchoolConfigCenter />} />
         <Route path="academic-config" element={<AcademicConfig />} />

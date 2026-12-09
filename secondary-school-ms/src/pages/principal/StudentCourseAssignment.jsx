@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAcademicContext } from '../../hooks/useAcademicContext';
 import { useAuditLog } from '../../hooks/useAuditLog';
+import { sortStudentsAlphabetically, getStudentFullName } from '../../utils/formatters';
 import Modal from '../../components/common/Modal';
 import Badge from '../../components/common/Badge';
 
@@ -67,7 +68,7 @@ export default function StudentCourseAssignment() {
       .eq('status', 'active')
       .order('first_name');
 
-    const activeStudents = stList || [];
+    const activeStudents = sortStudentsAlphabetically(stList || []);
     setStudents(activeStudents);
 
     if (activeStudents.length === 0) {

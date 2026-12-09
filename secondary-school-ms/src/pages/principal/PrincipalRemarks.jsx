@@ -5,6 +5,7 @@ import { useAcademicContext } from '../../hooks/useAcademicContext';
 import { useSchool } from '../../contexts/SchoolContext';
 import { useAuditLog } from '../../hooks/useAuditLog';
 import { generateReportCardPDF } from '../../lib/pdfGenerator';
+import { sortStudentsAlphabetically, getStudentFullName } from '../../utils/formatters';
 import Modal from '../../components/common/Modal';
 import ReportCardPreview from '../../components/documents/ReportCardPreview';
 
@@ -81,7 +82,7 @@ export default function PrincipalRemarks() {
           .eq('term_id', selectedTermId),
       ]);
 
-      setStudents(stList || []);
+      setStudents(sortStudentsAlphabetically(stList || []));
 
       const rMap = {};
       for (const r of resList || []) {
@@ -163,7 +164,7 @@ export default function PrincipalRemarks() {
     if (!q) return students;
     return students.filter(
       (s) =>
-        `${s.first_name} ${s.last_name}`.toLowerCase().includes(q) ||
+        getStudentFullName(s).toLowerCase().includes(q) ||
         String(s.admission_number || '').toLowerCase().includes(q)
     );
   }, [students, searchQuery]);
