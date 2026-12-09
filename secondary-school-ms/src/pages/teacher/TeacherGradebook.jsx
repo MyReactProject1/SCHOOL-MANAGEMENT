@@ -238,7 +238,7 @@ export default function TeacherGradebook() {
 
     if (eligibleStudents.length === 0) {
       alert(
-        'No new or unlocked scores to submit. If you need to edit an already-submitted score, click "Request Edit Approval" on that student's row.'
+        `No new or unlocked scores to submit. If you need to edit an already-submitted score, click "Request Edit Approval" on that student's row.`
       );
       return;
     }
