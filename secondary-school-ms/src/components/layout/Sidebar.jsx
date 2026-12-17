@@ -25,6 +25,7 @@ import {
   ShieldCheck,
   Globe,
   Network as NetworkIcon,
+  X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
@@ -38,6 +39,7 @@ const MENU_BY_ROLE = {
     { label: 'Learning Library', to: '/learning', icon: BookOpen },
     { label: 'School Timetable', to: '/timetable', icon: CalendarCheck },
   ],
+
   principal: [
     { label: 'Dashboard', to: '/principal', icon: LayoutDashboard },
     { label: 'Students Directory', to: '/student-admin/students', icon: GraduationCap },
@@ -58,6 +60,7 @@ const MENU_BY_ROLE = {
     { label: 'Staff Payroll', to: '/finance/salaries', icon: Wallet },
     { label: 'Finance Overview', to: '/finance', icon: BarChart3 },
   ],
+
   teacher: [
     { label: 'My Profile & Classes', to: '/teacher', icon: LayoutDashboard },
     { label: 'Subject Gradebook', to: '/teacher/gradebook', icon: FileSpreadsheet },
@@ -68,6 +71,7 @@ const MENU_BY_ROLE = {
     { label: 'Staff Messages', to: '/teacher/messages', icon: MessageSquarePlus },
     { label: 'Lesson Plans & Library', to: '/teacher/learning', icon: BookOpen },
   ],
+
   student_admin: [
     { label: 'Dashboard', to: '/student-admin', icon: LayoutDashboard },
     { label: 'Student Directory', to: '/student-admin/students', icon: GraduationCap },
@@ -79,6 +83,7 @@ const MENU_BY_ROLE = {
     { label: 'My Salary & Payslips', to: '/my-payslips', icon: Wallet },
     { label: 'Staff Messages', to: '/student-admin/staff-messages', icon: MessageSquarePlus },
   ],
+
   finance_admin: [
     { label: 'Dashboard', to: '/finance', icon: LayoutDashboard },
     { label: 'Fee Structure', to: '/finance/fees', icon: Settings },
@@ -90,12 +95,14 @@ const MENU_BY_ROLE = {
     { label: 'Financial Reports', to: '/finance/reports', icon: BarChart3 },
     { label: 'My Salary & Payslips', to: '/my-payslips', icon: Receipt },
   ],
+
   staff: [
     { label: 'My Dashboard', to: '/staff', icon: LayoutDashboard },
     { label: 'My Salary & Payslips', to: '/my-payslips', icon: Wallet },
     { label: 'Staff Messages', to: '/staff/messages', icon: MessageSquarePlus },
     { label: 'Library & Student Archive', to: '/learning', icon: BookOpen },
   ],
+
   student: [
     { label: 'Dashboard', to: '/student', icon: LayoutDashboard },
     { label: 'My Academic Journey', to: '/student/journey', icon: BarChart3 },
@@ -111,16 +118,22 @@ const MENU_BY_ROLE = {
 export default function Sidebar({ isOpen, onClose }) {
   const { role, roles } = useAuth();
   const { settings, branding } = useSchool();
-  const [badges, setBadges] = useState({ pendingScoreEdits: 0 });
+
+  const [badges, setBadges] = useState({
+    pendingScoreEdits: 0,
+  });
 
   useEffect(() => {
     if (!supabase || !roles.includes('principal')) return;
+
     supabase
       .from('score_edit_requests')
       .select('*', { count: 'exact', head: true })
       .eq('status', 'pending')
       .then(({ count }) => {
-        setBadges({ pendingScoreEdits: count || 0 });
+        setBadges({
+          pendingScoreEdits: count || 0,
+        });
       });
   }, [roles]);
 
@@ -131,6 +144,7 @@ export default function Sidebar({ isOpen, onClose }) {
 
     for (const r of roles) {
       if (r === role) continue;
+
       for (const item of MENU_BY_ROLE[r] || []) {
         if (!seen.has(item.to)) {
           seen.add(item.to);
@@ -138,6 +152,7 @@ export default function Sidebar({ isOpen, onClose }) {
         }
       }
     }
+
     return combined;
   }, [role, roles]);
 
@@ -147,24 +162,55 @@ export default function Sidebar({ isOpen, onClose }) {
         isOpen ? 'translate-x-0' : '-translate-x-full'
       }`}
     >
-      <div className="h-16 flex items-center gap-3 px-5 border-b border-slate-800">
-        {branding?.logo_url ? (
-          <img src={branding.logo_url} alt="Logo" className="h-9 w-9 rounded object-cover bg-white p-0.5" />
-        ) : (
-          <div className="h-9 w-9 rounded bg-primary flex items-center justify-center font-bold">
-            {settings?.school_name?.charAt(0) || 'S'}
+      {/* Sidebar Header */}
+      <div className="h-16 flex items-center justify-between gap-3 px-5 border-b border-slate-800">
+
+        {/* School Branding */}
+        <div className="flex items-center gap-3 min-w-0">
+          {branding?.logo_url ? (
+            <img
+              src={branding.logo_url}
+              alt="Logo"
+              className="h-9 w-9 rounded object-cover bg-white p-0.5"
+            />
+          ) : (
+            <div className="h-9 w-9 rounded bg-primary flex items-center justify-center font-bold">
+              {settings?.school_name?.charAt(0) || 'S'}
+            </div>
+          )}
+
+          <div className="truncate">
+            <p className="font-semibold text-sm truncate">
+              {settings?.school_name}
+            </p>
+
+            <p className="text-xs text-slate-400 capitalize">
+              {role?.replace('_', ' ')}
+            </p>
           </div>
-        )}
-        <div className="truncate">
-          <p className="font-semibold text-sm truncate">{settings?.school_name}</p>
-          <p className="text-xs text-slate-400 capitalize">{role?.replace('_', ' ')}</p>
         </div>
+
+        {/* Close Sidebar Button */}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close side menu"
+          title="Close menu"
+          className="shrink-0 rounded-lg p-2 text-slate-300 hover:bg-slate-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-primary lg:hidden"
+        >
+          <X className="h-5 w-5" />
+        </button>
       </div>
 
+      {/* Navigation Links */}
       <nav className="p-4 space-y-1 overflow-y-auto max-h-[calc(100vh-4rem)]">
+
         {items.map((item) => {
           const Icon = item.icon;
-          const badgeCount = item.badgeKey ? badges[item.badgeKey] : 0;
+          const badgeCount = item.badgeKey
+            ? badges[item.badgeKey]
+            : 0;
+
           return (
             <NavLink
               key={item.to}
@@ -173,14 +219,19 @@ export default function Sidebar({ isOpen, onClose }) {
               onClick={onClose}
               className={({ isActive }) =>
                 `flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                  isActive ? 'bg-primary text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  isActive
+                    ? 'bg-primary text-white'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`
               }
             >
               <span className="flex items-center gap-3 truncate">
                 <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate">
+                  {item.label}
+                </span>
               </span>
+
               {badgeCount > 0 && (
                 <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-500 text-slate-950 shrink-0">
                   {badgeCount}
@@ -189,6 +240,7 @@ export default function Sidebar({ isOpen, onClose }) {
             </NavLink>
           );
         })}
+
       </nav>
     </aside>
   );
