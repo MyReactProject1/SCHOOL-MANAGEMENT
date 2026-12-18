@@ -14,6 +14,7 @@ import {
 import { supabase } from '../../lib/supabaseClient';
 import StatCard from '../../components/common/StatCard';
 import StaffSalarySummary from '../../components/common/StaffSalarySummary';
+import FinancialOverview from '../common/FinancialOverview';
 import Badge from '../../components/common/Badge';
 import { formatNaira, getStudentFullName, sortStudentsAlphabetically } from '../../utils/formatters';
 
@@ -24,6 +25,7 @@ export default function PrincipalDashboard() {
     classes: 0,
     revenue: 0,
     pendingScoreEdits: 0,
+    pendingPaymentApprovals: 0,
   });
   const [allStudents, setAllStudents] = useState([]);
   const [studentQuery, setStudentQuery] = useState('');
@@ -62,6 +64,8 @@ export default function PrincipalDashboard() {
         pendingScoreEdits: pendingEdits || 0,
       });
       setAllStudents(sortStudentsAlphabetically(studentList || []));
+      const { count: pendingPayments } = await supabase.from('fee_payment_codes').select('*', { count: 'exact', head: true }).eq('status', 'pending_principal_approval');
+      setStats((current) => ({ ...current, pendingPaymentApprovals: pendingPayments || 0 }));
     }
     load();
   }, []);
@@ -86,6 +90,8 @@ export default function PrincipalDashboard() {
           Executive summary of school operations, quick student record search, and score approval controls.
         </p>
       </div>
+
+      {stats.pendingPaymentApprovals > 0 && <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-bold text-emerald-950">{stats.pendingPaymentApprovals} payment record(s) awaiting your approval</p><p className="text-xs text-emerald-800">Approve or reject Finance Office records before students can redeem payment codes.</p></div><Link to="/principal/finance-approvals" className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold">Review payments</Link></div>}
 
       {/* Pending Score Edit Approval Alert */}
       {stats.pendingScoreEdits > 0 && (
@@ -119,6 +125,7 @@ export default function PrincipalDashboard() {
         <StatCard title="Active Classes" value={stats.classes} icon={BookOpen} />
         <StatCard title="Total Revenue" value={formatNaira(stats.revenue)} icon={CreditCard} />
       </div>
+      <FinancialOverview audience="principal" compact />
       <StaffSalarySummary />
 
       {/* Quick Student Search by Name (A-Z Alphabetical) */}
@@ -137,7 +144,7 @@ export default function PrincipalDashboard() {
             </p>
           </div>
           <Link
-            to="/student-admin/students"
+            to="/principal/students"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:opacity-90"
           >
             <span>View All Students (A–Z)</span>
@@ -185,7 +192,7 @@ export default function PrincipalDashboard() {
                         {st.status}
                       </Badge>
                       <Link
-                        to={`/student-admin/students/${st.id}`}
+                        to={`/principal/students/${st.id}`}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary text-white text-xs font-semibold rounded-lg hover:opacity-90"
                       >
                         <Eye className="w-3.5 h-3.5" />

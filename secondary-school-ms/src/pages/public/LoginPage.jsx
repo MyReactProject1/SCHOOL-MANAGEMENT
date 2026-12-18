@@ -20,7 +20,7 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const { signIn, role, mustChangePassword } = useAuth();
+  const { signIn, role, roles, mustChangePassword } = useAuth();
   const { settings } = useSchool();
   const navigate = useNavigate();
 
@@ -30,9 +30,10 @@ export default function LoginPage() {
     if (mustChangePassword) {
       navigate('/change-password', { replace: true });
     } else {
-      navigate(ROLE_HOME[role] || '/', { replace: true });
+      const preferredRole = ['super_admin', 'principal', 'student_admin', 'finance_admin', 'teacher', 'staff', 'student'].find((candidate) => roles.includes(candidate)) || role;
+      navigate(ROLE_HOME[preferredRole] || '/', { replace: true });
     }
-  }, [role, mustChangePassword, navigate]);
+  }, [role, roles, mustChangePassword, navigate]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();

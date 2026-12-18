@@ -52,7 +52,7 @@ serve(async (req) => {
     }
 
     const body = await req.json();
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    let email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body.password === 'string' ? body.password : '';
     const fullName = typeof body.full_name === 'string' ? body.full_name.trim() : '';
     const requestedRole = typeof body.role === 'string' ? body.role : 'staff';
@@ -62,7 +62,6 @@ serve(async (req) => {
     const admissionNumber = typeof body.admission_number === 'string' ? body.admission_number.trim() : null;
     const requestedSecondary = Array.isArray(body.secondary_roles) ? body.secondary_roles : [];
 
-    if (!email || !/^\S+@\S+\.\S+$/.test(email)) return json({ error: 'A valid email address is required.' }, 400);
     if (password.length < 8) return json({ error: 'Password must contain at least 8 characters.' }, 400);
     if (!fullName || fullName.length > 120) return json({ error: 'A full name of 1–120 characters is required.' }, 400);
     if (requestedSecondary.some((role: unknown) => typeof role !== 'string' || !SECONDARY_ROLES.has(role))) {
@@ -86,6 +85,29 @@ serve(async (req) => {
     if (requestedRole !== 'student' && (!canCreateStaff || !STAFF_ROLES.has(requestedRole))) {
       return json({ error: 'The requested primary role is not permitted.' }, 400);
     }
+
+    // Institutional login identity is generated server-side; callers cannot choose or spoof it.
+    const { data: schoolSettings, error: settingsError } = await admin
+      .from('school_settings').select('school_name,institutional_domain').limit(1).maybeSingle();
+    if (settingsError) return json({ error: 'School email settings could not be read.' }, 500);
+    const domain = (schoolSettings?.institutional_domain || '').toLowerCase().trim();
+    if (!schoolSettings?.school_name?.trim() || !domain) {
+      return json({ error: 'The Super Admin must configure the school name and owned institutional domain before creating user accounts.' }, 400);
+    }
+    const localName = fullName.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!localName) return json({ error: 'The full name cannot be converted into a login identity.' }, 400);
+    const mailboxGroup = requestedRole === 'student' ? 'student' : 'staff';
+    const suffix = mailboxGroup === 'staff' ? '01' : '';
+    const base = `${localName}${suffix}`;
+    const { data: existingIdentities, error: identityError } = await admin.from('profiles').select('email').ilike('email', `%@${mailboxGroup}.${domain}`);
+    if (identityError) return json({ error: 'Existing institutional identities could not be checked.' }, 500);
+    const used = new Set((existingIdentities || []).map((row: { email: string | null }) => (row.email || '').toLowerCase()));
+    let candidate = `${base}@${mailboxGroup}.${domain}`;
+    if (used.has(candidate)) {
+      let index = mailboxGroup === 'staff' ? 2 : 1;
+      do { candidate = `${localName}${String(index).padStart(2, '0')}@${mailboxGroup}.${domain}`; index += 1; } while (used.has(candidate));
+    }
+    email = candidate;
 
     const secondaryRoles = [...new Set(requestedSecondary as string[])].filter((role) => role !== requestedRole);
     if (requestedRole === 'student' && secondaryRoles.length > 0) {

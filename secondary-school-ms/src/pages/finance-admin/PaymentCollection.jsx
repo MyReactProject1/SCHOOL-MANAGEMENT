@@ -17,6 +17,8 @@ export default function PaymentCollection() {
   const [method, setMethod] = useState('bank_transfer');
   const [reference, setReference] = useState('');
   const [lastReceipt, setLastReceipt] = useState(null);
+  const [issuedCode, setIssuedCode] = useState('');
+  const [codeNotice, setCodeNotice] = useState('');
 
   const loadInvoices = async () => {
     if (!supabase) return;
@@ -40,48 +42,23 @@ export default function PaymentCollection() {
   const handleRecordPayment = async (e) => {
     e.preventDefault();
     if (!selectedInvoice || !supabase) return;
-
     const numericAmount = Number(amount);
     if (numericAmount <= 0 || numericAmount > remainingBalance) {
       alert(`Enter an amount between ₦1 and ${formatNaira(remainingBalance)}.`);
       return;
     }
-
-    const prefix = settings?.receipt_prefix || 'RCT';
-    const receiptNumber = `${prefix}-${Date.now()}`;
-    const { data, error } = await supabase
-      .from('payments')
-      .insert({
-        receipt_number: receiptNumber,
-        invoice_id: selectedInvoice.id,
-        student_id: selectedInvoice.student_id,
-        amount: numericAmount,
-        payment_method: method,
-        reference: reference.trim() || null,
-        recorded_by: user?.id || null,
-      })
-      .select()
-      .single();
-
-    if (error) {
-      alert(error.message);
-      return;
-    }
-
-    await logAction('RECORD_PAYMENT', 'payments', receiptNumber, {
-      amount: numericAmount,
-      invoice_id: selectedInvoice.id,
+    const { data: code, error } = await supabase.rpc('finance_issue_student_payment_code', {
+      p_invoice_id: selectedInvoice.id,
+      p_amount: numericAmount,
+      p_payment_method: method,
+      p_reference: reference.trim() || null,
+      p_notes: null,
     });
-
-    const updatedInvoice = {
-      ...selectedInvoice,
-      amount_paid: Number(selectedInvoice.amount_paid) + numericAmount,
-    };
-
-    setLastReceipt({ payment: data, student: selectedInvoice.students, invoice: updatedInvoice });
-    setAmount('');
-    setReference('');
-    loadInvoices();
+    if (error) { alert(error.message); return; }
+    setIssuedCode(code);
+    setCodeNotice('Payment record submitted for Principal approval. Give this one-time code to the student after approval; the invoice updates only when the student redeems it.');
+    await logAction('ISSUE_STUDENT_PAYMENT_CODE', 'fee_payment_codes', selectedInvoice.id, { amount: numericAmount, method });
+    setAmount(''); setReference(''); loadInvoices();
   };
 
   return (
@@ -89,10 +66,11 @@ export default function PaymentCollection() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Payment Collection</h1>
         <p className="text-sm text-slate-500">
-          Record full or partial school fee payments and generate official receipts.
+          Record an offline payment only after checking the cash, bank-transfer or POS evidence. Submit the entry for Principal approval, then issue a one-time 10-character student code. No payment gateway, bank API or POS API is connected.
         </p>
       </div>
 
+      <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">All money changes hands outside this app. The Finance Officer manually enters the verified offline transaction details; the system stores the school record, approval history and audit trail only.</div>
       <form onSubmit={handleRecordPayment} className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
         <select
           required
@@ -140,10 +118,11 @@ export default function PaymentCollection() {
         </div>
 
         <button type="submit" className="px-6 py-2.5 bg-primary text-white text-sm font-semibold rounded-lg">
-          Record Payment
+          Generate Payment Code & Submit for Approval
         </button>
       </form>
 
+      {issuedCode && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 space-y-2"><p className="font-bold text-emerald-900">One-time student payment code</p><div className="font-mono text-2xl tracking-[0.25em] font-extrabold text-emerald-950">{issuedCode}</div><p className="text-sm text-emerald-800">{codeNotice}</p><button type="button" onClick={() => { navigator.clipboard?.writeText(issuedCode); }} className="text-xs font-semibold underline text-emerald-900">Copy code</button></div>}
       {lastReceipt && (
         <div className="space-y-4">
           <ReceiptPreview {...lastReceipt} />

@@ -9,6 +9,8 @@ import ForcePasswordChange from './pages/public/ForcePasswordChange';
 
 import PrincipalDashboard from './pages/principal/PrincipalDashboard';
 import SuperAdminDashboard from './pages/super-admin/SuperAdminDashboard';
+import FinanceRecords from './pages/super-admin/FinanceRecords';
+import FinancePaymentApprovals from './pages/principal/FinancePaymentApprovals';
 import WebsiteBuilder from './pages/super-admin/WebsiteBuilder';
 import StaffManagement from './pages/principal/StaffManagement';
 import TeacherAssignments from './pages/principal/TeacherAssignments';
@@ -40,6 +42,7 @@ import InvoiceManager from './pages/finance-admin/InvoiceManager';
 import PaymentCollection from './pages/finance-admin/PaymentCollection';
 import StaffPayroll from './pages/finance-admin/StaffPayroll';
 import FinancialReports from './pages/finance-admin/FinancialReports';
+import FinancialAuditTrail from './pages/finance-admin/FinancialAuditTrail';
 
 import StudentDashboard from './pages/student/StudentDashboard';
 import StudentResults from './pages/student/StudentResults';
@@ -66,6 +69,8 @@ export default function App() {
       <Route path="/super-admin" element={<ProtectedRoute allowedRoles={['super_admin']}><DashboardLayout /></ProtectedRoute>}>
         <Route index element={<SuperAdminDashboard />} />
         <Route path="website" element={<WebsiteBuilder />} />
+        <Route path="finance" element={<FinanceRecords />} />
+        <Route path="finance-audit" element={<FinancialAuditTrail />} />
         <Route path="staff-messages" element={<StaffMessages />} />
         <Route path="learning" element={<LearningHub />} />
         <Route path="timetable" element={<SchoolTimetable />} />
@@ -81,6 +86,8 @@ export default function App() {
       >
         <Route index element={<PrincipalDashboard />} />
         <Route path="staff" element={<StaffManagement />} />
+        <Route path="finance-approvals" element={<FinancePaymentApprovals />} />
+        <Route path="finance-audit" element={<FinancialAuditTrail />} />
         <Route path="staff-messages" element={<StaffMessages />} />
         <Route path="teacher-assignments" element={<TeacherAssignments />} />
         <Route path="student-courses" element={<StudentCourseAssignment />} />
@@ -99,7 +106,7 @@ export default function App() {
       <Route
         path="/teacher"
         element={
-          <ProtectedRoute allowedRoles={['teacher', 'principal']}>
+          <ProtectedRoute allowedRoles={['teacher']}>
             <DashboardLayout />
           </ProtectedRoute>
         }
@@ -113,10 +120,16 @@ export default function App() {
         <Route path="timetable" element={<SchoolTimetable />} />
       </Route>
 
+      <Route path="/principal/students" element={<ProtectedRoute allowedRoles={['principal']}><DashboardLayout /></ProtectedRoute>}>
+        <Route index element={<StudentDirectory />} />
+        <Route path="new" element={<StudentRegistration />} />
+        <Route path=":id" element={<StudentProfile />} />
+      </Route>
+
       <Route
         path="/student-admin"
         element={
-          <ProtectedRoute allowedRoles={['principal', 'student_admin']}>
+          <ProtectedRoute allowedRoles={['student_admin']}>
             <DashboardLayout />
           </ProtectedRoute>
         }
@@ -137,7 +150,7 @@ export default function App() {
       <Route
         path="/finance"
         element={
-          <ProtectedRoute allowedRoles={['principal', 'finance_admin']}>
+          <ProtectedRoute allowedRoles={['finance_admin']}>
             <DashboardLayout />
           </ProtectedRoute>
         }
@@ -149,6 +162,7 @@ export default function App() {
         <Route path="salaries" element={<StaffPayroll />} />
         <Route path="staff-messages" element={<StaffMessages />} />
         <Route path="reports" element={<FinancialReports />} />
+        <Route path="audit-trail" element={<FinancialAuditTrail />} />
       </Route>
 
       <Route path="/staff" element={<ProtectedRoute allowedRoles={['staff']}><DashboardLayout /></ProtectedRoute>}>
@@ -181,6 +195,7 @@ export default function App() {
         <Route path="attendance" element={<StudentAttendance />} />
         <Route path="fees" element={<StudentFees />} />
         <Route path="announcements" element={<StudentAnnouncements />} />
+        <Route path="messages" element={<StaffMessages />} />
         <Route path="journey" element={<AcademicJourney />} />
         <Route path="timetable" element={<SchoolTimetable />} />
         <Route path="learning" element={<LearningHub />} />

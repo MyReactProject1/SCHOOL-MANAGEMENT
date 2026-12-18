@@ -1,10 +1,28 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { supabase } from '../../lib/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import LoadingSpinner from '../common/LoadingSpinner';
 
 export default function ProtectedRoute({ children, allowedRoles = [] }) {
   const { session, profile, roles, mustChangePassword, loading, signOut } = useAuth();
+  const location = useLocation();
+  const [feeHold, setFeeHold] = useState(false);
+  const [feeHoldChecked, setFeeHoldChecked] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const checkHold = async () => {
+      if (!session?.user?.id || !roles.includes('student') || !supabase) { setFeeHold(false); setFeeHoldChecked(true); return; }
+      const { data: student } = await supabase.from('students').select('id').eq('profile_id', session.user.id).maybeSingle();
+      if (!student?.id) { if (active) setFeeHoldChecked(true); return; }
+      const { data: holds } = await supabase.from('student_fee_access_locks').select('id').eq('student_id', student.id).eq('is_locked', true).limit(1);
+      if (active) { setFeeHold(Boolean(holds?.length)); setFeeHoldChecked(true); }
+    };
+    setFeeHoldChecked(false); checkHold();
+    return () => { active = false; };
+  }, [session?.user?.id, roles, location.pathname]);
 
   if (loading) return <LoadingSpinner fullScreen />;
   if (!session) return <Navigate to="/login" replace />;
@@ -33,6 +51,8 @@ export default function ProtectedRoute({ children, allowedRoles = [] }) {
     );
   }
   if (mustChangePassword) return <Navigate to="/change-password" replace />;
+  if (roles.includes('student') && !feeHoldChecked) return <LoadingSpinner fullScreen />;
+  if (roles.includes('student') && feeHold && !location.pathname.startsWith('/student/fees') && !location.pathname.startsWith('/student/messages')) return <Navigate to="/student/fees" replace state={{ feeHold: true }} />;
   if (allowedRoles.length > 0 && !allowedRoles.some((r) => roles.includes(r))) {
     return <Navigate to="/" replace />;
   }

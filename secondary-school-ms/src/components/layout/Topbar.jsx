@@ -2,6 +2,7 @@ import React from 'react';
 import { Menu, LogOut, Calendar } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAcademicContext } from '../../hooks/useAcademicContext';
+import MessageNotifications from './MessageNotifications';
 
 export default function Topbar({ onMenuClick }) {
   const { profile, signOut } = useAuth();
@@ -25,6 +26,7 @@ export default function Topbar({ onMenuClick }) {
       </div>
 
       <div className="flex items-center gap-4">
+        <MessageNotifications />
         <div className="text-right">
           <p className="text-sm font-semibold text-slate-800">{profile?.full_name}</p>
           <p className="text-xs text-slate-500">{profile?.email}</p>

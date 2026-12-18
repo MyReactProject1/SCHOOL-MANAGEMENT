@@ -14,7 +14,7 @@ React 18 + Vite + Supabase school management application. Each school is deploye
 1. Install dependencies: `npm install`.
 2. Copy `.env.example` to `.env.local`.
 3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to this school's Supabase Project URL and publishable/anon key.
-4. Disable public user sign-ups in Supabase Authentication settings. Apply all eleven SQL migrations in `supabase/migrations/` in ascending numeric order (`00001` through `00011`).
+4. Disable public user sign-ups in Supabase Authentication settings. Apply every SQL migration in `supabase/migrations/` in ascending numeric order. This release includes migrations `00001` through `00018`.
 5. Start the app with `npm run dev`.
 
 ## First account and authority model
@@ -136,3 +136,23 @@ leave the separate build command empty/`None`, and use this deploy command:
 ```sh
 npm run deploy
 ```
+
+
+## Independent role and assignment workspaces (current release)
+
+Apply migration `00017_assignment_scoped_workspaces.sql` after migrations `00001`–`00016`. Back up the Supabase database and test the migration in a staging project first. Every employee retains their Staff profile as their base identity. The Principal, Teacher, Student Admin, and Finance Admin workspaces appear only when that additional role is assigned. The Teacher workspace is available only while the employee has an active-session teaching-subject or Form Master assignment. Removing an assignment removes the related workspace after the browser refreshes its authorization context (within 30 seconds) without deleting staff records or historical academic data.
+
+Teaching staff can read the existing records for their assigned class/subject, including records entered by the previous teacher. Grade changes remain subject-assignment-scoped and submitted scores remain protected by score locking and Principal approval. Form Masters can review class results and edit only their permitted report remarks. Principal and Student Admin / Finance Admin privileges remain separate role grants; a Principal appointment does not automatically grant the other dashboard roles.
+
+A full Vite production build and live Supabase RLS integration test have not been completed in this environment. Run `npm install` and `npm run build`, then test role assignment/removal and cross-class access in a non-production Supabase project before deployment.
+
+
+## Finance oversight, payment verification and fee holds (Migration 00018)
+
+Apply `supabase/migrations/00018_finance_governance_and_payment_codes.sql` after migrations `00001`–`00017`. Back up the database and test in staging first. The Super Admin receives read-only school-wide finance analysis; the Principal sees the same analysis and approves payment records; the Finance Officer configures fees, records payroll and issues one-time payment codes.
+
+The Finance Officer selects a student's outstanding invoice, records the amount and payment reference, and generates a one-time 10-character code. The record remains pending until the Principal approves it. The student enters the approved code in Student Dashboard → Fees & Receipts; the database validates that the code belongs to that student, has not expired or been used, creates the official payment record, updates the invoice balance and releases a fee hold once all invoices for the held term are settled. The code is stored as a hash, shown once to the Finance Officer, and delivered to the student through their private in-app mailbox with a dashboard message notification.
+
+The Finance Officer can apply fee holds to students with outstanding invoices for the active session and term. Students with an active hold are redirected to their Fees & Receipts page (and can still access messages) until the outstanding balance is settled or the Finance Office releases the hold. A newly inserted fee structure automatically updates existing invoices for the matching class, session and term. Expected fee analysis also includes active students who have not yet had an invoice generated. Salary is counted as paid only after the employee acknowledges the salary record.
+
+Before enabling this workflow in production, test all roles and row-level security in Supabase, confirm that your school's fee-hold policy is published, and verify the Principal approval and one-time code redemption process with test accounts.

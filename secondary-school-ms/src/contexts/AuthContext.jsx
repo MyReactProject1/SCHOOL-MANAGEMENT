@@ -41,11 +41,13 @@ export function AuthProvider({ children }) {
         supabase
           .from('form_master_assignments')
           .select('*, classes(id, name, category), academic_sessions(id, name, is_active)')
-          .eq('teacher_id', userId),
+          .eq('teacher_id', userId)
+          .eq('academic_sessions.is_active', true),
         supabase
           .from('teacher_subject_assignments')
           .select('*, classes(id, name, category), subjects(id, name, code), academic_sessions(id, name, is_active)')
-          .eq('teacher_id', userId),
+          .eq('teacher_id', userId)
+          .eq('academic_sessions.is_active', true),
       ]);
       if (requestId !== profileRequestRef.current) return null;
       setProfile(prof);
@@ -128,15 +130,14 @@ export function AuthProvider({ children }) {
         setFormMasterClasses([]); setTeachingAssignments([]);
         return;
       }
-      // A Principal may change an employee's job category while that employee is
-      // signed in. Refresh role/dashboard permissions without requiring a new login.
-      if (profile && (profile.role !== data.role || profile.staff_category !== data.staff_category)) {
-        await loadUserContext(session.user.id);
-      }
+      // Refresh the complete authorization context, including class/subject and
+      // form-master assignments. Assignment changes take effect without a new login.
+      // This also removes dashboards promptly when an assignment is withdrawn.
+      await loadUserContext(session.user.id);
     };
     const timer = window.setInterval(checkStatus, 30000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [session?.user?.id, profile?.role, profile?.staff_category, loadUserContext]);
+  }, [session?.user?.id, loadUserContext]);
 
   const signIn = async (email, password) => {
     if (!supabase) throw new Error('Supabase client is not initialized.');
