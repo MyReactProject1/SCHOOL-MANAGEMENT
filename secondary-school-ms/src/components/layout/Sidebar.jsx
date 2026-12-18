@@ -162,6 +162,7 @@ export default function Sidebar({ isOpen, onClose }) {
     }
 
     if (!seen.has('/my-profile')) combined.push({ label: 'My Profile & Documents', to: '/my-profile', icon: UserRound });
+    if (!seen.has('/staff-directory')) combined.push({ label: 'Staff Directory', to: '/staff-directory', icon: Users });
 
     // The Teacher workspace is assignment-scoped: only show tools for the
     // teaching/form-master duties currently assigned to this employee.
