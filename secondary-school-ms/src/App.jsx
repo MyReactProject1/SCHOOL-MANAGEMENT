@@ -63,6 +63,8 @@ import StaffRoster from './pages/principal/StaffRoster';
 import AcademicJourney from './pages/student/AcademicJourney';
 import MyProfile from './pages/common/MyProfile';
 import StaffDirectory from './pages/common/StaffDirectory';
+import PeopleOperations from './pages/common/PeopleOperations';
+import DocumentCentre from './pages/common/DocumentCentre';
 
 export default function App() {
   return (
@@ -73,6 +75,8 @@ export default function App() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/my-profile" element={<ProtectedRoute allowedRoles={['super_admin','principal','teacher','student_admin','finance_admin','staff','student']}><DashboardLayout /></ProtectedRoute>}><Route index element={<MyProfile />} /></Route>
+      <Route path="/documents" element={<ProtectedRoute allowedRoles={['super_admin','principal']}><DashboardLayout /></ProtectedRoute>}><Route index element={<DocumentCentre />} /></Route>
+      <Route path="/people-operations" element={<ProtectedRoute allowedRoles={['super_admin','principal','teacher','student_admin','finance_admin','staff']}><DashboardLayout /></ProtectedRoute>}><Route index element={<PeopleOperations />} /></Route>
       <Route path="/staff-directory" element={<ProtectedRoute allowedRoles={['super_admin','principal','teacher','student_admin','finance_admin','staff','student']}><DashboardLayout /></ProtectedRoute>}>
         <Route index element={<StaffDirectory />} />
         <Route path=":id" element={<StaffDirectory />} />

@@ -40,6 +40,8 @@ const MENU_BY_ROLE = {
     { label: 'Financial Audit Trail', to: '/super-admin/finance-audit', icon: ShieldAlert },
     { label: 'Account Password Recovery', to: '/super-admin/account-recovery', icon: KeyRound },
     { label: 'Website Builder', to: '/super-admin/website', icon: Globe },
+    { label: 'People Operations', to: '/people-operations', icon: CalendarCheck },
+    { label: 'Document Centre', to: '/documents', icon: FileText },
     { label: 'Staff Messages', to: '/super-admin/staff-messages', icon: MessageSquarePlus },
     { label: 'Learning Library', to: '/learning', icon: BookOpen },
     { label: 'School Timetable', to: '/timetable', icon: CalendarCheck },
@@ -53,6 +55,8 @@ const MENU_BY_ROLE = {
     { label: 'Register Student', to: '/principal/students/new', icon: UserPlus },
     { label: 'Score Edit Approvals', to: '/principal/score-approvals', icon: Unlock, badgeKey: 'pendingScoreEdits' },
     { label: 'Staff Management', to: '/principal/staff', icon: Users },
+    { label: 'People Operations', to: '/people-operations', icon: CalendarCheck },
+    { label: 'Document Centre', to: '/documents', icon: FileText },
     { label: 'Staff Duty Roster', to: '/principal/staff-roster', icon: ClipboardList },
     { label: 'School Organogram', to: '/principal/organogram', icon: NetworkIcon },
     { label: 'School Timetable', to: '/timetable', icon: CalendarCheck },
@@ -74,6 +78,7 @@ const MENU_BY_ROLE = {
     { label: 'My Teaching Timetable', to: '/timetable', icon: CalendarCheck },
     { label: 'Form Master Class', to: '/teacher/form-class', icon: ClipboardList },
     { label: 'My Salary & Payslips', to: '/my-payslips', icon: Wallet },
+    { label: 'Leave & Staff Services', to: '/people-operations', icon: ClipboardList },
     { label: 'Staff Messages', to: '/teacher/messages', icon: MessageSquarePlus },
     { label: 'Lesson Plans & Library', to: '/teacher/learning', icon: BookOpen },
   ],
@@ -105,6 +110,7 @@ const MENU_BY_ROLE = {
 
   staff: [
     { label: 'Staff Dashboard', to: '/staff', icon: LayoutDashboard },
+    { label: 'Leave & Staff Services', to: '/people-operations', icon: ClipboardList },
     { label: 'My Salary & Payslips', to: '/my-payslips', icon: Wallet },
     { label: 'Staff Messages', to: '/staff/messages', icon: MessageSquarePlus },
     { label: 'Library & Student Archive', to: '/learning', icon: BookOpen },

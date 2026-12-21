@@ -53,15 +53,20 @@ serve(async (req) => {
 
     const body = await req.json();
     let email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-    const password = typeof body.password === 'string' ? body.password : '';
+    let password = typeof body.password === 'string' ? body.password : '';
     const fullName = typeof body.full_name === 'string' ? body.full_name.trim() : '';
     const requestedRole = typeof body.role === 'string' ? body.role : 'staff';
     const phone = typeof body.phone === 'string' ? body.phone.trim() : null;
-    const staffId = typeof body.staff_id === 'string' ? body.staff_id.trim() : null;
+    let staffId = typeof body.staff_id === 'string' ? body.staff_id.trim() : null;
     const designation = typeof body.designation === 'string' ? body.designation.trim() : null;
     const admissionNumber = typeof body.admission_number === 'string' ? body.admission_number.trim() : null;
     const requestedSecondary = Array.isArray(body.secondary_roles) ? body.secondary_roles : [];
 
+    // Staff receive a generated permanent Staff ID; it is their one-time initial password.
+    if (requestedRole === 'staff') {
+      staffId = staffId || `STF-${crypto.randomUUID().replaceAll('-', '').slice(0, 8).toUpperCase()}`;
+      password = staffId;
+    }
     if (password.length < 8) return json({ error: 'Password must contain at least 8 characters.' }, 400);
     if (!fullName || fullName.length > 120) return json({ error: 'A full name of 1–120 characters is required.' }, 400);
     if (requestedSecondary.some((role: unknown) => typeof role !== 'string' || !SECONDARY_ROLES.has(role))) {
@@ -153,7 +158,7 @@ serve(async (req) => {
       return json({ error: 'The user profile could not be provisioned. No account was retained.' }, 500);
     }
 
-    return json({ user: { id: userId, email } }, 201);
+    return json({ user: { id: userId, email, staff_id: staffId, temporary_password: requestedRole === 'staff' ? staffId : undefined } }, 201);
   } catch (_error) {
     return json({ error: 'The account-provisioning request could not be completed.' }, 500);
   }
