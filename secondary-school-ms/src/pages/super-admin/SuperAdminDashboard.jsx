@@ -7,6 +7,8 @@ import { supabase } from '../../lib/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { Link } from 'react-router-dom';
 import FinancialOverview from '../common/FinancialOverview';
+import Papa from 'papaparse';
+import * as XLSX from 'xlsx';
 
 const STATUS_LABELS = { active: 'Active', suspended: 'Suspended', on_leave: 'On leave', terminated: 'Terminated' };
 const EMPTY_FORM = { full_name: '', phone: '', designation: '', role: 'staff', secondary_roles: [], password: '' };
@@ -26,6 +28,10 @@ export default function SuperAdminDashboard() {
   const [schoolSettings, setSchoolSettings] = useState(null);
   const [domainInput, setDomainInput] = useState('');
   const [savingDomain, setSavingDomain] = useState(false);
+  const [bulkRows, setBulkRows] = useState([]);
+  const [bulkFileName, setBulkFileName] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkReport, setBulkReport] = useState(null);
 
   const loadData = useCallback(async () => {
     if (!supabase) return;
@@ -102,12 +108,79 @@ export default function SuperAdminDashboard() {
         throw new Error(detail);
       }
       if (!data?.user?.id) throw new Error(data?.error || 'The staff account was not created.');
-      setModalOpen(false); setForm(EMPTY_FORM); setNotice(`${payload.full_name} has been employed. Staff ID: ${data.user.staff_id || 'Please refresh the employee register to verify'}. Institutional login: ${data.user.email}`);
+      setModalOpen(false); setForm(EMPTY_FORM); setNotice(`${payload.full_name} has been employed. Institutional login: ${data.user.email}. Staff ID / initial temporary password: ${data.user.staff_id}. Give these credentials to the employee privately; they must change the password at first sign-in.`);
       await loadData();
     } catch (caught) { setError(caught.message || 'Staff employment failed.'); }
     finally { setCreating(false); }
   };
 
+
+  const downloadStaffCsvTemplate = () => {
+    const csv = 'full_name,phone,designation\n"Ada Okafor",08012345678,Mathematics Teacher\n"John Bello",08098765432,School Driver\n';
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'staff_bulk_upload_template.csv'; link.click(); URL.revokeObjectURL(url);
+  };
+
+  const handleBulkCsv = async (event) => {
+    const file = event.target.files?.[0];
+    setBulkRows([]); setBulkReport(null); setBulkFileName(file?.name || '');
+    if (!file) return;
+    try {
+      const ext = file.name.split('.').pop().toLowerCase();
+      let rows;
+      if (ext === 'csv') {
+        const parsed = await new Promise((resolve, reject) => Papa.parse(file, { header: true, skipEmptyLines: true, transformHeader: h => h.trim().toLowerCase(), complete: resolve, error: reject }));
+        if (parsed.errors?.length) throw new Error(parsed.errors[0].message || 'Check the CSV format.');
+        rows = parsed.data;
+      } else if (['xlsx', 'xls'].includes(ext)) {
+        const bytes = await file.arrayBuffer();
+        const workbook = XLSX.read(bytes, { type: 'array' });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        rows = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
+        rows = rows.map(row => Object.fromEntries(Object.entries(row).map(([k,v]) => [String(k).trim().toLowerCase(), v])));
+      } else throw new Error('Choose a .csv, .xlsx or .xls spreadsheet.');
+      if (!rows.length || !Object.keys(rows[0] || {}).includes('full_name')) throw new Error('The first row must contain a full_name column.');
+      const cleaned = rows.map((row, index) => ({ rowNumber: index + 2, full_name: String(row.full_name || '').trim(), phone: String(row.phone || '').trim(), designation: String(row.designation || '').trim() })).filter(row => row.full_name);
+      if (!cleaned.length) throw new Error('No staff names were found.');
+      setBulkRows(cleaned); setError('');
+    } catch (e) { setError(e.message || 'The spreadsheet could not be read.'); }
+    event.target.value = '';
+  };
+
+  const createBulkStaff = async () => {
+    if (!schoolSettings?.institutional_domain) { setError('Configure the school name and institutional domain before employing staff.'); return; }
+    if (!bulkRows.length) return;
+    if (!window.confirm(`Create ${bulkRows.length} staff login account(s)? This action cannot be automatically undone.`)) return;
+    setBulkBusy(true); setError(''); setNotice(''); setBulkReport(null);
+    const results = [];
+    for (const row of bulkRows.slice(0, 100)) {
+      try {
+        if (row.full_name.length > 120) throw new Error('Name exceeds 120 characters.');
+        const { data, error: invokeError } = await supabase.functions.invoke('create-user-account', { body: {
+          full_name: row.full_name, phone: row.phone || null, designation: row.designation || null,
+          role: 'staff', secondary_roles: [],
+        }});
+        if (invokeError) {
+          let detail = invokeError.message;
+          try { if (invokeError.context?.json) { const body = await invokeError.context.json(); detail = body.error || detail; } } catch { /* keep function error */ }
+          throw new Error(detail);
+        }
+        if (!data?.user?.id) throw new Error(data?.error || 'Account was not created.');
+        results.push({ row: row.rowNumber, name: row.full_name, status: 'Created', email: data.user.email, staff_id: data.user.staff_id, temporaryPassword: data.user.temporary_password || data.user.staff_id });
+      } catch (caught) { results.push({ row: row.rowNumber, name: row.full_name, status: 'Failed', error: caught.message || 'Unknown error' }); }
+      setBulkReport([...results]);
+    }
+    const created = results.filter((r) => r.status === 'Created').length;
+    setNotice(`Bulk employment completed: ${created} created, ${results.length - created} failed. Download or securely record the temporary credentials now.`);
+    setBulkRows([]); setBulkBusy(false); await loadData();
+  };
+
+  const downloadBulkReport = () => {
+    if (!bulkReport?.length) return;
+    const csv = Papa.unparse(bulkReport);
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'staff_bulk_upload_results.csv'; link.click(); URL.revokeObjectURL(url);
+  };
 
   const cards = [
     { label: 'Employees on record', value: staff.length, icon: Users },
@@ -137,6 +210,15 @@ export default function SuperAdminDashboard() {
       <div className="grid sm:grid-cols-3 gap-4">
         {cards.map(({ label, value, icon: Icon }) => <div key={label} className="bg-white border rounded-xl p-5"><div className="flex items-center justify-between text-slate-500 text-sm"><span>{label}</span><Icon className="w-5 h-5 text-primary"/></div><div className="mt-3 text-2xl font-bold text-slate-900">{value}</div></div>)}
       </div>
+
+      <section className="bg-white border rounded-xl p-5 space-y-4">
+        <div><h2 className="font-bold text-slate-900">Mass staff upload (CSV / Excel)</h2><p className="text-sm text-slate-500 mt-1">Upload a CSV or Microsoft Excel (.xlsx/.xls) staff list. Use an AI assistant to prepare the template from your staff list. Each row creates a staff login using the same secure recruitment process as single-staff employment.</p></div>
+        <div className="flex flex-wrap gap-2"><button type="button" onClick={downloadStaffCsvTemplate} className="px-3 py-2 rounded-lg border text-sm font-semibold">Download CSV template</button><label className="px-3 py-2 rounded-lg bg-primary text-white text-sm font-semibold cursor-pointer">Choose spreadsheet<input type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" onChange={handleBulkCsv} className="hidden" /></label></div>
+        <div className="rounded-lg bg-blue-50 border border-blue-100 p-3 text-xs text-blue-800"><b>AI prompt:</b> “Convert this staff list into a spreadsheet with exactly these columns: full_name, phone, designation. Keep one employee per row and preserve phone numbers as text.” The system generates each institutional email and Staff ID. The Staff ID is the initial temporary password and is required again after an admin password reset.</div>
+        {bulkFileName && <p className="text-xs text-slate-600">Selected: <b>{bulkFileName}</b> · {bulkRows.length} valid staff row(s)</p>}
+        {bulkRows.length > 0 && <><div className="max-h-64 overflow-auto border rounded-lg"><table className="w-full text-xs"><thead className="bg-slate-50 sticky top-0"><tr><th className="p-2 text-left">#</th><th className="p-2 text-left">Full name</th><th className="p-2 text-left">Phone</th><th className="p-2 text-left">Designation</th></tr></thead><tbody>{bulkRows.slice(0,100).map((row) => <tr key={row.rowNumber} className="border-t"><td className="p-2">{row.rowNumber}</td><td className="p-2">{row.full_name}</td><td className="p-2">{row.phone || '—'}</td><td className="p-2">{row.designation || '—'}</td></tr>)}</tbody></table></div>{bulkRows.length > 100 && <p className="text-xs text-amber-700">Only the first 100 rows can be processed at a time. Split larger lists into multiple CSV files.</p>}<button type="button" disabled={bulkBusy || !schoolSettings?.institutional_domain} onClick={createBulkStaff} className="px-4 py-2.5 rounded-lg bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50">{bulkBusy ? 'Creating staff accounts…' : `Create ${Math.min(bulkRows.length,100)} staff accounts`}</button></>}
+        {bulkReport?.length > 0 && <div className="space-y-2"><div className="flex flex-wrap justify-between items-center gap-2"><p className="text-sm font-semibold">Upload results · {bulkReport.filter((r) => r.status === 'Created').length} created · {bulkReport.filter((r) => r.status === 'Failed').length} failed</p><button type="button" onClick={downloadBulkReport} className="px-3 py-2 border rounded-lg text-xs font-semibold">Download results & temporary passwords</button></div><p className="text-xs text-amber-700">The results file contains temporary passwords (the generated Staff IDs) for newly created accounts. Store it securely and share credentials privately.</p><div className="max-h-40 overflow-auto text-xs">{bulkReport.map((r) => <p key={r.row} className={r.status === 'Created' ? 'text-emerald-700' : 'text-red-700'}>Row {r.row}: {r.name} — {r.status}{r.error ? `: ${r.error}` : ''}</p>)}</div></div>}
+      </section>
 
       <section className="bg-white border rounded-xl overflow-hidden">
         <div className="p-5 border-b flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
