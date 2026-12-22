@@ -45,7 +45,7 @@ export function validateScore(score, max) {
 export function validateStudentCSVRow(row, existingAdmissionNumbers = new Set()) {
   const errors = [];
   const adm = String(row.admission_number || '').trim();
-  if (!adm) errors.push('Admission number is required');
+  // Admission numbers are assigned atomically by the database when omitted.
   if (adm && existingAdmissionNumbers.has(adm.toLowerCase())) {
     errors.push(`Duplicate admission number: ${adm}`);
   }

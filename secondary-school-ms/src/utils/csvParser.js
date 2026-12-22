@@ -7,14 +7,20 @@ export async function parseStudentSpreadsheet(file) {
     const buffer = await file.arrayBuffer();
     const workbook = XLSX.read(buffer, { type: 'array' });
     const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-    return XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+    return XLSX.utils.sheet_to_json(firstSheet, { defval: '' }).map((row) => Object.fromEntries(
+      Object.entries(row).map(([key, value]) => [String(key || '').replace(/^\uFEFF/, '').trim().toLowerCase().replace(/[\s-]+/g, '_'), value])
+    ));
   }
 
   return new Promise((resolve, reject) => {
     Papa.parse(file, {
       header: true,
       skipEmptyLines: true,
-      complete: (results) => resolve(results.data || []),
+      transformHeader: (header) => String(header || '').replace(/^\uFEFF/, '').trim().toLowerCase().replace(/[\s-]+/g, '_'),
+      complete: (results) => {
+        if (results.errors?.length) reject(new Error(results.errors.map((e) => e.message).join('; ')));
+        else resolve(results.data || []);
+      },
       error: (err) => reject(err),
     });
   });
@@ -23,10 +29,8 @@ export async function parseStudentSpreadsheet(file) {
 export const parseStudentCSV = parseStudentSpreadsheet;
 
 export function downloadCSVTemplate() {
-  const headers =
-    'admission_number,exam_number,first_name,middle_name,last_name,gender,date_of_birth,email,phone,address,guardian_name,guardian_phone,class_name\n';
-  const sample =
-    'HMS/2026/001,EXM/2026/001,Chinedu,Emeka,Okafor,Male,2012-05-14,chinedu@student.edu.ng,+2348011112222,"15 Admiralty Way, Lekki",Mr. Emeka Okafor,+2348012345678,JSS 1\n';
+  const headers = 'student_name,class_name,subjects,gender,exam_number\n';
+  const sample = '"Chinedu Emeka Okafor",JSS 1,Mathematics; English; Basic Science,Male,EXM/2026/001\n';
   const blob = new Blob([headers + sample], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

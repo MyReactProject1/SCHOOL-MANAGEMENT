@@ -159,76 +159,171 @@ export default function StudentRegistration() {
   };
 
   const handleBulkUpload = async (e) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file || !supabase) return;
     setBulkReport(null);
+    setSaving(true);
 
-    const rows = await parseStudentSpreadsheet(file);
-    const { data: existingStudents } = await supabase.from('students').select('admission_number');
-    const existingSet = new Set(
-      (existingStudents || []).map((s) => String(s.admission_number).toLowerCase())
-    );
-
-    const classMap = new Map(classes.map((c) => [c.name.toLowerCase().trim(), c.id]));
-    const validRows = [];
-    const skipped = [];
-
-    rows.forEach((r, idx) => {
-      const check = validateStudentCSVRow(r, existingSet);
-      if (!check.valid) {
-        skipped.push(`Row ${idx + 2}: ${check.errors.join(', ')}`);
-        return;
+    try {
+      if (!activeSession?.id) {
+        throw new Error('There is no active academic session. Set the active session before importing students.');
       }
-      const adm = String(r.admission_number).trim();
-      existingSet.add(adm.toLowerCase());
-      const matchedClassId = classMap.get(String(r.class_name || '').toLowerCase().trim()) || null;
 
-      validRows.push({
-        admission_number: adm,
-        exam_number: String(r.exam_number || '').trim() || null,
-        first_name: String(r.first_name).trim(),
-        middle_name: String(r.middle_name || '').trim() || null,
-        last_name: String(r.last_name).trim(),
-        gender: String(r.gender || 'Male').trim(),
-        date_of_birth: r.date_of_birth || null,
-        email: String(r.email || '').trim() || null,
-        phone: String(r.phone || '').trim() || null,
-        address: String(r.address || '').trim(),
-        guardian_name: String(r.guardian_name || '').trim(),
-        guardian_phone: String(r.guardian_phone || '').trim(),
-        current_class_id: matchedClassId,
-        status: 'active',
+      const rows = await parseStudentSpreadsheet(file);
+      if (!rows.length) throw new Error('The selected file contains no student rows.');
+
+      const [classResult, subjectResult, existingResult] = await Promise.all([
+        supabase.from('classes').select('id,name'),
+        supabase.from('subjects').select('id,name,code'),
+        supabase.from('students').select('exam_number'),
+      ]);
+      for (const result of [classResult, subjectResult, existingResult]) {
+        if (result.error) throw result.error;
+      }
+
+      const classMap = new Map((classResult.data || []).map((c) => [String(c.name).toLowerCase().trim(), c.id]));
+      const subjectMap = new Map();
+      (subjectResult.data || []).forEach((subject) => {
+        subjectMap.set(String(subject.name).toLowerCase().trim(), subject.id);
+        if (subject.code) subjectMap.set(String(subject.code).toLowerCase().trim(), subject.id);
       });
-    });
+      const existingExamNumbers = new Set((existingResult.data || [])
+        .map((row) => String(row.exam_number || '').trim().toLowerCase()).filter(Boolean));
+      const uploadedExamNumbers = new Set();
+      const validRows = [];
+      const skipped = [];
 
-    if (validRows.length > 0) {
-      const { data: inserted, error } = await supabase.from('students').insert(validRows).select();
-      if (error) {
-        alert(error.message);
-        return;
-      }
-      if (activeSession && inserted?.length) {
-        const enrolments = inserted
-          .filter((st) => st.current_class_id)
-          .map((st) => ({
-            student_id: st.id,
-            session_id: activeSession.id,
-            class_id: st.current_class_id,
+      rows.forEach((raw, idx) => {
+        const rowNumber = idx + 2;
+        const r = { ...raw };
+        const fullName = String(r.student_name || r.full_name || r.name || '').trim();
+        if (fullName && !r.first_name && !r.last_name) {
+          const parts = fullName.split(/\s+/).filter(Boolean);
+          r.first_name = parts.shift() || '';
+          r.last_name = parts.pop() || '';
+          r.middle_name = parts.join(' ') || '';
+        }
+
+        const check = validateStudentCSVRow(r);
+        if (!check.valid) {
+          skipped.push(`Row ${rowNumber}: ${check.errors.join(', ')}`);
+          return;
+        }
+
+        const className = String(r.class_name || r.class || r.student_class || '').trim();
+        const classId = classMap.get(className.toLowerCase());
+        if (!classId) {
+          skipped.push(`Row ${rowNumber}: Class "${className || '(blank)'}" was not found.`);
+          return;
+        }
+
+        const subjectText = String(r.subjects || r.subject || r.subject_names || '').trim();
+        const subjectNames = subjectText.split(/[;|]/).map((v) => v.trim()).filter(Boolean);
+        if (!subjectNames.length) {
+          skipped.push(`Row ${rowNumber}: At least one subject is required.`);
+          return;
+        }
+
+        const subjectIds = [];
+        const unknownSubjects = [];
+        subjectNames.forEach((name) => {
+          const subjectId = subjectMap.get(name.toLowerCase());
+          if (!subjectId) unknownSubjects.push(name);
+          else if (!subjectIds.includes(subjectId)) subjectIds.push(subjectId);
+        });
+        if (unknownSubjects.length) {
+          skipped.push(`Row ${rowNumber}: Subject(s) not found: ${unknownSubjects.join(', ')}.`);
+          return;
+        }
+
+        const examNumber = String(r.exam_number || '').trim();
+        const examKey = examNumber.toLowerCase();
+        if (examKey && (existingExamNumbers.has(examKey) || uploadedExamNumbers.has(examKey))) {
+          skipped.push(`Row ${rowNumber}: Examination number "${examNumber}" already exists or is repeated in this file.`);
+          return;
+        }
+        if (examKey) uploadedExamNumbers.add(examKey);
+
+        validRows.push({
+          rowNumber,
+          student: {
+            exam_number: examNumber || null,
+            first_name: String(r.first_name).trim(),
+            middle_name: String(r.middle_name || '').trim() || null,
+            last_name: String(r.last_name).trim(),
+            gender: String(r.gender || 'Male').trim(),
+            date_of_birth: r.date_of_birth || null,
+            email: String(r.email || '').trim() || null,
+            phone: String(r.phone || '').trim() || null,
+            address: String(r.address || '').trim() || null,
+            guardian_name: String(r.guardian_name || '').trim() || null,
+            guardian_phone: String(r.guardian_phone || '').trim() || null,
+            current_class_id: classId,
+            admission_date: new Date().toISOString().slice(0, 10),
             status: 'active',
+          },
+          subjectIds,
+        });
+      });
+
+      const imported = [];
+      for (const item of validRows) {
+        let studentId = null;
+        try {
+          const { data: student, error: studentError } = await supabase
+            .from('students')
+            .insert(item.student)
+            .select('id,admission_number,current_class_id,first_name,last_name')
+            .single();
+          if (studentError) throw studentError;
+          studentId = student.id;
+
+          const { error: enrolmentError } = await supabase.from('enrolments').upsert({
+            student_id: student.id,
+            session_id: activeSession.id,
+            class_id: student.current_class_id,
+            status: 'active',
+          }, { onConflict: 'student_id,session_id' });
+          if (enrolmentError) throw new Error(`Class enrolment failed: ${enrolmentError.message}`);
+
+          const courseRows = item.subjectIds.map((subjectId) => ({
+            student_id: student.id,
+            subject_id: subjectId,
+            session_id: activeSession.id,
           }));
-        if (enrolments.length > 0) {
-          await supabase.from('enrolments').upsert(enrolments, { onConflict: 'student_id,session_id' });
-        }
-        for (const st of inserted) {
-          if (st.current_class_id) {
-            await autoAssignClassCourses(st.id, st.current_class_id);
+          const { error: courseError } = await supabase.from('student_courses').upsert(courseRows, {
+            onConflict: 'student_id,subject_id,session_id',
+          });
+          if (courseError) throw new Error(`Subject assignment failed: ${courseError.message}`);
+
+          imported.push(student);
+        } catch (rowError) {
+          // Do not leave an incomplete student record if enrolment or subject assignment fails.
+          if (studentId) {
+            await supabase.from('students').delete().eq('id', studentId);
           }
+          skipped.push(`Row ${item.rowNumber} (${item.student.first_name} ${item.student.last_name}): ${rowError.message}`);
         }
       }
-      await logAction('BULK_IMPORT_STUDENTS', 'students', `${validRows.length} records`);
-    }
 
-    setBulkReport({ imported: validRows.length, skipped });
+      await logAction('BULK_IMPORT_STUDENTS', 'students', `${imported.length} records`, {
+        admission_numbers: imported.map((student) => student.admission_number),
+        source_file: file.name,
+        academic_session: activeSession.name,
+        skipped_count: skipped.length,
+      });
+      setBulkReport({
+        imported: imported.length,
+        skipped,
+        generatedIds: imported.map((student) => student.admission_number),
+      });
+    } catch (err) {
+      setBulkReport({ imported: 0, skipped: [err.message || 'The file could not be imported.'], generatedIds: [] });
+    } finally {
+      setSaving(false);
+      input.value = '';
+    }
   };
 
   return (
@@ -432,12 +527,14 @@ export default function StudentRegistration() {
       <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-3">
         <h2 className="font-semibold text-slate-800">Bulk CSV / Excel Registration</h2>
         <p className="text-xs text-slate-500">
-          Upload a .csv, .xlsx, or .xls file using the template columns. Duplicate admission numbers are automatically skipped.
+          Upload a CSV or Excel file with student_name, class_name and subjects columns. Separate multiple subjects with semicolons (for example: Mathematics; English; Basic Science). Student IDs are generated automatically by the database. The class and subject names must already exist in the school setup, and an active academic session must be selected.
         </p>
-        <input type="file" accept=".csv,.xlsx,.xls" onChange={handleBulkUpload} className="text-sm" />
+        <input type="file" accept=".csv,.xlsx,.xls" onChange={handleBulkUpload} disabled={saving} className="text-sm" />
+        {saving && <p className="text-xs text-primary">Importing students and generating permanent IDs…</p>}
         {bulkReport && (
           <div className="p-3 rounded-lg bg-slate-50 border text-xs space-y-1">
             <p className="font-semibold text-emerald-700">Successfully imported {bulkReport.imported} student(s).</p>
+            {bulkReport.generatedIds?.length > 0 && <div className="pt-2"><p className="font-semibold text-slate-700">Generated student IDs</p><p className="text-slate-600 break-words">{bulkReport.generatedIds.join(', ')}</p></div>}
             {bulkReport.skipped.length > 0 && (
               <ul className="list-disc pl-4 text-red-600">
                 {bulkReport.skipped.map((msg, i) => (
