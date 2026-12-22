@@ -38,6 +38,7 @@ export default function StudentRegistration() {
   });
   const [saving, setSaving] = useState(false);
   const [bulkReport, setBulkReport] = useState(null);
+  const [bulkFile, setBulkFile] = useState(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -158,10 +159,9 @@ export default function StudentRegistration() {
     }
   };
 
-  const handleBulkUpload = async (e) => {
-    const input = e.target;
-    const file = input.files?.[0];
-    if (!file || !supabase) return;
+  const handleBulkUpload = async () => {
+    const file = bulkFile;
+    if (!file || !supabase || saving) return;
     setBulkReport(null);
     setSaving(true);
 
@@ -313,16 +313,24 @@ export default function StudentRegistration() {
         academic_session: activeSession.name,
         skipped_count: skipped.length,
       });
-      setBulkReport({
+      const report = {
         imported: imported.length,
         skipped,
         generatedIds: imported.map((student) => student.admission_number),
-      });
+      };
+      setBulkReport(report);
+      setBulkFile(null);
+      if (report.imported > 0) {
+        window.alert(`Upload complete. ${report.imported} student(s) successfully imported.${report.skipped.length ? ` ${report.skipped.length} row(s) were skipped; see the report for details.` : ''}`);
+      } else {
+        window.alert('Upload finished, but no students were imported. Check the report for errors.');
+      }
     } catch (err) {
-      setBulkReport({ imported: 0, skipped: [err.message || 'The file could not be imported.'], generatedIds: [] });
+      const message = err.message || 'The file could not be imported.';
+      setBulkReport({ imported: 0, skipped: [message], generatedIds: [] });
+      window.alert(`Upload failed: ${message}`);
     } finally {
       setSaving(false);
-      input.value = '';
     }
   };
 
@@ -529,11 +537,32 @@ export default function StudentRegistration() {
         <p className="text-xs text-slate-500">
           Upload a CSV or Excel file with student_name, class_name and subjects columns. Separate multiple subjects with semicolons (for example: Mathematics; English; Basic Science). Student IDs are generated automatically by the database. The class and subject names must already exist in the school setup, and an active academic session must be selected.
         </p>
-        <input type="file" accept=".csv,.xlsx,.xls" onChange={handleBulkUpload} disabled={saving} className="text-sm" />
-        {saving && <p className="text-xs text-primary">Importing students and generating permanent IDs…</p>}
+        <div className="space-y-3">
+          <input
+            key={bulkFile?.name || 'bulk-file-empty'}
+            type="file"
+            accept=".csv,.xlsx,.xls"
+            onChange={(e) => {
+              setBulkFile(e.target.files?.[0] || null);
+              setBulkReport(null);
+            }}
+            disabled={saving}
+            className="block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:font-medium file:text-slate-700"
+          />
+          {bulkFile && <p className="text-xs text-slate-600">Selected file: <strong>{bulkFile.name}</strong></p>}
+          <button
+            type="button"
+            onClick={handleBulkUpload}
+            disabled={!bulkFile || saving}
+            className="px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {saving ? 'Uploading and registering students…' : 'Upload and Register Students'}
+          </button>
+        </div>
+        {saving && <p role="status" aria-live="polite" className="text-sm text-primary">Uploading file, validating records, saving students and assigning subjects. Please wait…</p>}
         {bulkReport && (
           <div className="p-3 rounded-lg bg-slate-50 border text-xs space-y-1">
-            <p className="font-semibold text-emerald-700">Successfully imported {bulkReport.imported} student(s).</p>
+            <p role="status" aria-live="polite" className="font-semibold text-emerald-700">{bulkReport.imported > 0 ? `Upload successful: ${bulkReport.imported} student(s) imported.` : 'Upload completed: no students were imported.'}</p>
             {bulkReport.generatedIds?.length > 0 && <div className="pt-2"><p className="font-semibold text-slate-700">Generated student IDs</p><p className="text-slate-600 break-words">{bulkReport.generatedIds.join(', ')}</p></div>}
             {bulkReport.skipped.length > 0 && (
               <ul className="list-disc pl-4 text-red-600">
