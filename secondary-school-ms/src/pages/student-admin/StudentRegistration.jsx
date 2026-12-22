@@ -7,7 +7,6 @@ import { useSchool } from '../../contexts/SchoolContext';
 import { useAcademicContext } from '../../hooks/useAcademicContext';
 import { useAuditLog } from '../../hooks/useAuditLog';
 import { parseStudentSpreadsheet, downloadCSVTemplate } from '../../utils/csvParser';
-import { validateStudentCSVRow } from '../../lib/validators';
 import ImageUploader from '../../components/common/ImageUploader';
 
 export default function StudentRegistration() {
@@ -173,151 +172,124 @@ export default function StudentRegistration() {
       const rows = await parseStudentSpreadsheet(file);
       if (!rows.length) throw new Error('The selected file contains no student rows.');
 
-      const [classResult, subjectResult, existingResult] = await Promise.all([
-        supabase.from('classes').select('id,name'),
-        supabase.from('subjects').select('id,name,code'),
-        supabase.from('students').select('exam_number'),
+      const [classResult, subjectResult, sessionResult] = await Promise.all([
+        supabase.from('classes').select('id,name,category'),
+        supabase.from('subjects').select('id,name,category'),
+        supabase.from('academic_sessions').select('id,is_active').eq('id', activeSession.id).maybeSingle(),
       ]);
-      for (const result of [classResult, subjectResult, existingResult]) {
+      for (const result of [classResult, subjectResult, sessionResult]) {
         if (result.error) throw result.error;
       }
+      if (!sessionResult.data?.is_active) {
+        throw new Error('The selected academic session is no longer active. Refresh the page and select the active session.');
+      }
 
-      const classMap = new Map((classResult.data || []).map((c) => [String(c.name).toLowerCase().trim(), c.id]));
-      const subjectMap = new Map();
-      (subjectResult.data || []).forEach((subject) => {
-        subjectMap.set(String(subject.name).toLowerCase().trim(), subject.id);
-        if (subject.code) subjectMap.set(String(subject.code).toLowerCase().trim(), subject.id);
-      });
-      const existingExamNumbers = new Set((existingResult.data || [])
-        .map((row) => String(row.exam_number || '').trim().toLowerCase()).filter(Boolean));
-      const uploadedExamNumbers = new Set();
+      const classMap = new Map((classResult.data || []).map((c) => [String(c.name).toLowerCase().trim(), c]));
+      const subjectMap = new Map((subjectResult.data || []).map((s) => [String(s.name).toLowerCase().trim(), s]));
       const validRows = [];
       const skipped = [];
+      const seenNames = new Set();
 
       rows.forEach((raw, idx) => {
         const rowNumber = idx + 2;
-        const r = { ...raw };
-        const fullName = String(r.student_name || r.full_name || r.name || '').trim();
-        if (fullName && !r.first_name && !r.last_name) {
-          const parts = fullName.split(/\s+/).filter(Boolean);
-          r.first_name = parts.shift() || '';
-          r.last_name = parts.pop() || '';
-          r.middle_name = parts.join(' ') || '';
-        }
+        const fullName = String(raw.student_name || '').trim().replace(/\\s+/g, ' ');
+        const className = String(raw.class_name || '').trim();
+        const subjectText = String(raw.subjects || '').trim();
 
-        const check = validateStudentCSVRow(r);
-        if (!check.valid) {
-          skipped.push(`Row ${rowNumber}: ${check.errors.join(', ')}`);
+        if (!fullName) {
+          skipped.push(`Row ${rowNumber}: student_name is required.`);
           return;
         }
-
-        const className = String(r.class_name || r.class || r.student_class || '').trim();
-        const classId = classMap.get(className.toLowerCase());
-        if (!classId) {
-          skipped.push(`Row ${rowNumber}: Class "${className || '(blank)'}" was not found.`);
+        const nameParts = fullName.split(' ').filter(Boolean);
+        if (nameParts.length < 2) {
+          skipped.push(`Row ${rowNumber}: Enter at least a first name and surname.`);
           return;
         }
+        const nameKey = fullName.toLocaleLowerCase();
+        if (seenNames.has(nameKey)) {
+          skipped.push(`Row ${rowNumber}: Duplicate student name "${fullName}" in this file.`);
+          return;
+        }
+        seenNames.add(nameKey);
 
-        const subjectText = String(r.subjects || r.subject || r.subject_names || '').trim();
-        const subjectNames = subjectText.split(/[;|]/).map((v) => v.trim()).filter(Boolean);
+        const schoolClass = classMap.get(className.toLowerCase());
+        if (!schoolClass) {
+          skipped.push(`Row ${rowNumber}: Class "${className || '(blank)'}" does not exactly match a class configured in the database.`);
+          return;
+        }
+        const subjectNames = subjectText.split(';').map((v) => v.trim()).filter(Boolean);
         if (!subjectNames.length) {
-          skipped.push(`Row ${rowNumber}: At least one subject is required.`);
+          skipped.push(`Row ${rowNumber}: At least one subject is required; separate subjects with semicolons.`);
           return;
         }
 
         const subjectIds = [];
         const unknownSubjects = [];
+        const wrongCategory = [];
         subjectNames.forEach((name) => {
-          const subjectId = subjectMap.get(name.toLowerCase());
-          if (!subjectId) unknownSubjects.push(name);
-          else if (!subjectIds.includes(subjectId)) subjectIds.push(subjectId);
+          const subject = subjectMap.get(name.toLowerCase());
+          if (!subject) unknownSubjects.push(name);
+          else {
+            const classCategory = String(schoolClass.category || '').toLowerCase();
+            const subjectCategory = String(subject.category || 'both').toLowerCase();
+            if (subjectCategory !== 'both' && subjectCategory !== classCategory) wrongCategory.push(name);
+            if (!subjectIds.includes(subject.id)) subjectIds.push(subject.id);
+          }
         });
         if (unknownSubjects.length) {
-          skipped.push(`Row ${rowNumber}: Subject(s) not found: ${unknownSubjects.join(', ')}.`);
+          skipped.push(`Row ${rowNumber}: Subject(s) not found in the school catalogue: ${unknownSubjects.join(', ')}.`);
           return;
         }
-
-        const examNumber = String(r.exam_number || '').trim();
-        const examKey = examNumber.toLowerCase();
-        if (examKey && (existingExamNumbers.has(examKey) || uploadedExamNumbers.has(examKey))) {
-          skipped.push(`Row ${rowNumber}: Examination number "${examNumber}" already exists or is repeated in this file.`);
+        if (wrongCategory.length) {
+          skipped.push(`Row ${rowNumber}: Subject(s) are not configured for ${schoolClass.name}: ${wrongCategory.join(', ')}.`);
           return;
         }
-        if (examKey) uploadedExamNumbers.add(examKey);
 
         validRows.push({
           rowNumber,
-          student: {
-            exam_number: examNumber || null,
-            first_name: String(r.first_name).trim(),
-            middle_name: String(r.middle_name || '').trim() || null,
-            last_name: String(r.last_name).trim(),
-            gender: String(r.gender || 'Male').trim(),
-            date_of_birth: r.date_of_birth || null,
-            email: String(r.email || '').trim() || null,
-            phone: String(r.phone || '').trim() || null,
-            address: String(r.address || '').trim() || null,
-            guardian_name: String(r.guardian_name || '').trim() || null,
-            guardian_phone: String(r.guardian_phone || '').trim() || null,
-            current_class_id: classId,
-            admission_date: new Date().toISOString().slice(0, 10),
-            status: 'active',
-          },
+          fullName,
+          firstName: nameParts[0],
+          middleName: nameParts.length > 2 ? nameParts.slice(1, -1).join(' ') : null,
+          lastName: nameParts[nameParts.length - 1],
+          classId: schoolClass.id,
           subjectIds,
         });
       });
 
       const imported = [];
       for (const item of validRows) {
-        let studentId = null;
         try {
-          const { data: student, error: studentError } = await supabase
-            .from('students')
-            .insert(item.student)
-            .select('id,admission_number,current_class_id,first_name,last_name')
-            .single();
-          if (studentError) throw studentError;
-          studentId = student.id;
-
-          const { error: enrolmentError } = await supabase.from('enrolments').upsert({
-            student_id: student.id,
-            session_id: activeSession.id,
-            class_id: student.current_class_id,
-            status: 'active',
-          }, { onConflict: 'student_id,session_id' });
-          if (enrolmentError) throw new Error(`Class enrolment failed: ${enrolmentError.message}`);
-
-          const courseRows = item.subjectIds.map((subjectId) => ({
-            student_id: student.id,
-            subject_id: subjectId,
-            session_id: activeSession.id,
-          }));
-          const { error: courseError } = await supabase.from('student_courses').upsert(courseRows, {
-            onConflict: 'student_id,subject_id,session_id',
+          // The database function performs student creation, enrolment and subject assignment
+          // in one transaction and executes with the caller's RLS permissions.
+          const { data, error } = await supabase.rpc('register_student_with_enrolment', {
+            p_first_name: item.firstName,
+            p_middle_name: item.middleName,
+            p_last_name: item.lastName,
+            p_class_id: item.classId,
+            p_session_id: activeSession.id,
+            p_subject_ids: item.subjectIds,
           });
-          if (courseError) throw new Error(`Subject assignment failed: ${courseError.message}`);
-
-          imported.push(student);
+          if (error) throw error;
+          const created = Array.isArray(data) ? data[0] : data;
+          if (!created?.admission_number) throw new Error('Database registration returned no admission number.');
+          imported.push(created.admission_number);
         } catch (rowError) {
-          // Do not leave an incomplete student record if enrolment or subject assignment fails.
-          if (studentId) {
-            await supabase.from('students').delete().eq('id', studentId);
-          }
-          skipped.push(`Row ${item.rowNumber} (${item.student.first_name} ${item.student.last_name}): ${rowError.message}`);
+          skipped.push(`Row ${item.rowNumber} (${item.fullName}): ${rowError.message || 'Database registration failed.'}`);
         }
       }
 
-      await logAction('BULK_IMPORT_STUDENTS', 'students', `${imported.length} records`, {
-        admission_numbers: imported.map((student) => student.admission_number),
-        source_file: file.name,
-        academic_session: activeSession.name,
-        skipped_count: skipped.length,
-      });
-      const report = {
-        imported: imported.length,
-        skipped,
-        generatedIds: imported.map((student) => student.admission_number),
-      };
+      try {
+        await logAction('BULK_IMPORT_STUDENTS', 'students', `${imported.length} records`, {
+          admission_numbers: imported,
+          source_file: file.name,
+          academic_session: activeSession.name,
+          skipped_count: skipped.length,
+        });
+      } catch (auditError) {
+        skipped.push(`Audit log warning: ${auditError.message || 'The import completed but its audit log could not be saved.'}`);
+      }
+
+      const report = { imported: imported.length, skipped, generatedIds: imported };
       setBulkReport(report);
       setBulkFile(null);
       if (report.imported > 0) {
